@@ -2998,7 +2998,7 @@ function viewSearch() {
 }
 
 /* ---------------- file helpers ---------------- */
-function readAsDataURL(file) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.target.result); r.onerror = reject; r.readAsDataURL(file); }); }
+function readAsDataURL(file) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file); }); }
 // 壁纸压缩：最长边缩到 maxDim（默认 1600），转 WebP（不支持则 JPEG）适中质量，
 // 避免原图 Data URL 过大撑爆 localStorage 配额导致静默失败。压缩失败回退原图。
 async function compressWallpaper(file, maxDim) {
@@ -4220,12 +4220,15 @@ OS.chat.onFiles = async function(input) {
 };
 OS.chat.renderAttach = function() {
   const el = document.getElementById('chatAttach'); if (!el) return;
-  if (!OS.chat.attachments.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
-  el.style.display = 'flex';
-  el.innerHTML = OS.chat.attachments.map((a, i) => {
-    const st = a.status === 'uploading' ? '<span class="muted">⏳ 上传中</span>' : (a.status === 'error' ? '<span style="color:#c0392b">✕ 失败</span>' : '<span style="color:#2e7d32">✓</span>');
-    return '<span class="chip" style="gap:6px">' + (a.dataUrl ? '<img src="' + a.dataUrl + '" style="width:22px;height:22px;border-radius:6px;object-fit:cover">' : '📄') + '<span style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.name) + '</span>' + st + '<button onclick="OS.chat.removeAttach(' + i + ')" style="border:none;background:none;color:inherit;cursor:pointer">×</button></span>';
-  }).join('');
+  if (!OS.chat.attachments.length) { el.innerHTML = ''; el.style.display = 'none'; }
+  else {
+    el.style.display = 'flex';
+    el.innerHTML = OS.chat.attachments.map((a, i) => {
+      const st = a.status === 'uploading' ? '<span class="muted">⏳ 上传中</span>' : (a.status === 'error' ? '<span style="color:#c0392b">✕ 失败</span>' : '<span style="color:#2e7d32">✓</span>');
+      return '<span class="chip" style="gap:6px">' + (a.dataUrl ? '<img src="' + a.dataUrl + '" style="width:22px;height:22px;border-radius:6px;object-fit:cover">' : '📄') + '<span style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.name) + '</span>' + st + '<button onclick="OS.chat.removeAttach(' + i + ')" style="border:none;background:none;color:inherit;cursor:pointer">×</button></span>';
+    }).join('');
+  }
+  OS.chat.syncSendButton();
 };
 OS.chat.removeAttach = function(i) { OS.chat.attachments.splice(i, 1); OS.chat.renderAttach(); };
 OS.chat.previewImage = function(url) {
