@@ -3,7 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
-<title>Bunny's Home · UI v2 预览</title>
+<title>Bunny's Home</title>
+<script>
+/* v2 不需要 service worker：卸载旧版残留的 sw.js，避免手机继续命中旧缓存 */
+if (navigator.serviceWorker) { navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }).catch(function () {}); }
+</script>
 <meta name="theme-color" content="#fbf7f3">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -3095,9 +3099,9 @@ function bindKeyboard() {
    ============================================================ */
 const API_BASE = (() => {
   try {
-    if (location.protocol === 'file:') return 'https://bunny-backend-bv89.onrender.com';
-    if (/localhost|127\.0\.0\.1/.test(location.hostname)) return 'https://bunny-backend-bv89.onrender.com';
-    return '';
+    const h = location.hostname || '';
+    if (h.endsWith('.onrender.com')) return ''; // 同源（Render 合并部署）
+    return 'https://bunny-backend-bv89.onrender.com'; // Vercel / localhost / file 直连 Render
   } catch (e) { return 'https://bunny-backend-bv89.onrender.com'; }
 })();
 var _cloudDoc = null, _syncTimer = null, _backendOnline = false, _suppressSync = false, _connLabel = '未连接后端';
