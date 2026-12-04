@@ -15,7 +15,7 @@ import { getState } from '../lib/domain.js';
 import { detectToolDomains } from '../lib/aiContext.js';
 import { buildDomainTools, toolsForDomains, consumePendingJournal, pendingJournalContextText } from '../lib/tools.js';
 import { buildAIContext } from '../lib/context-builder.js';
-import { maybeSummarize, invalidateSummary } from '../services/conversation-summary.js';
+import { invalidateSummary } from '../services/conversation-summary.js';
 import { maybeLearnStyle } from '../services/style-profile.js';
 import { attachments as attachmentsTable } from '../lib/store.js';
 import { prepareAttachmentsForAI, attachmentRow } from '../lib/attachments.js';
@@ -216,7 +216,7 @@ router.post('/:sessionId/messages', async (req, res, next) => {
         metadata: { usage: result.usage, model, contextStats: withProviderUsage(built.stats, result.usage, model) },
       });
       await touchSession(sessionId);
-      maybeSummarize(sessionId, { userId, settings, model }).catch(() => {});
+      // 用户要求「不要压缩对话」：停用自动对话摘要，保留完整对话历史（如需恢复，改回 maybeSummarize 即可）
       if (notify) await notifyReply(model, full);
 
       send({ done: true, userMessage, assistantMessage, compressed: false });
@@ -255,7 +255,7 @@ router.post('/:sessionId/messages', async (req, res, next) => {
         metadata: { usage: reply.usage, model, contextStats: withProviderUsage(built.stats, reply.usage, model) },
       });
       await touchSession(sessionId);
-      maybeSummarize(sessionId, { userId, settings, model }).catch(() => {});
+      // 用户要求「不要压缩对话」：停用自动对话摘要
       if (notify) await notifyReply(model, reply.content);
 
       send({ done: true, userMessage, assistantMessage, compressed: false });
@@ -275,7 +275,7 @@ router.post('/:sessionId/messages', async (req, res, next) => {
       metadata: { usage: reply.usage, model, contextStats: withProviderUsage(built.stats, reply.usage, model) },
     });
     await touchSession(sessionId);
-    maybeSummarize(sessionId, { userId, settings, model }).catch(() => {});
+    // 用户要求「不要压缩对话」：停用自动对话摘要
     if (notify) await notifyReply(model, reply.content);
 
     await mcp?.close();

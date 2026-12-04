@@ -1,6 +1,6 @@
-// AI READ 经期逐日记录（menstrualDays）工具层测试。
-// 覆盖：只读当前用户、字段完整性、日期范围/limit、非法入参拒绝、权限（READ 允许 / CREATE-WRITE-DELETE 拒绝）、
-//       现有写工具对 AI 关闭、不经任何 AI provider（无 DeepSeek 调用）、不影响周期/预测工具与用户前端记录。
+// AI 经期（menstrualCycles + menstrualDays）工具层测试。
+// 覆盖：只读当前用户、字段完整性、日期范围/limit、非法入参拒绝、权限（用户授权 AI 读写删改）、
+//       周期/逐日记录读写删工具、不经任何 AI provider（无 DeepSeek 调用）、不影响用户前端记录。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createUser } from '../lib/store.js';
@@ -184,35 +184,81 @@ test('Permission READ denied 时返回 DENIED（不改数据）', async () => {
   }
 });
 
-// ---- 14/15/16. AI 不允许 CREATE/WRITE/DELETE 经期 ----
-test('AI 对经期：CREATE/WRITE/DELETE 全部拒绝，仅 READ 允许', () => {
+// ---- 14/15/16. 用户授权 AI 读写删改经期 ----
+test('AI 对经期：READ/CREATE/WRITE/DELETE 全开（用户授权读写删改）', () => {
   assert.equal(aiCan('menstrual', 'read'), true);
-  assert.equal(aiCan('menstrual', 'create'), false);
-  assert.equal(aiCan('menstrual', 'write'), false);
-  assert.equal(aiCan('menstrual', 'update'), false); // update 映射 write
-  assert.equal(aiCan('menstrual', 'delete'), false);
+  assert.equal(aiCan('menstrual', 'create'), true);
+  assert.equal(aiCan('menstrual', 'write'), true);
+  assert.equal(aiCan('menstrual', 'update'), true); // update 映射 write
+  assert.equal(aiCan('menstrual', 'delete'), true);
 });
 
-// ---- 17/18. 现有写工具对 AI 调用被拒绝 ----
-test('add_period_start 对 AI 调用被拒绝（DENIED，不落库）', async () => {
+// ---- 17/18. AI 记录经期开始/结束（用户授权后允许，真实落库） ----
+test('add_period_start 对 AI 调用成功（CREATED，落库）', async () => {
   const user = await createUser({ email: null, passwordHash: null, state: { menstrualCycles: [] } });
   const { callTool } = buildDomainTools(user.id, 'test-model');
   const r = parse(await callTool('add_period_start', { date: '2026-09-18' }));
-  assert.equal(r.code, 'DENIED');
+  assert.equal(r.code, 'CREATED');
   const state = await getState(user.id);
-  assert.equal(state.menstrualCycles.length, 0); // 未写入
+  assert.equal(state.menstrualCycles.length, 1);
+  assert.equal(state.menstrualCycles[0].startDate, '2026-09-18');
 });
 
-test('add_period_end 对 AI 调用被拒绝（DENIED，不落库）', async () => {
+test('add_period_end 对 AI 调用成功（OK，关闭进行中周期）', async () => {
   const user = await createUser({
     email: null, passwordHash: null,
     state: { menstrualCycles: [{ id: 'c1', startDate: '2026-09-15', endDate: null, durationDays: null, cycleLengthDays: null, createdAt: 1, updatedAt: 1 }] },
   });
   const { callTool } = buildDomainTools(user.id, 'test-model');
   const r = parse(await callTool('add_period_end', { date: '2026-09-20' }));
-  assert.equal(r.code, 'DENIED');
+  assert.equal(r.code, 'OK');
   const state = await getState(user.id);
-  assert.equal(state.menstrualCycles[0].endDate, null); // 未关闭
+  assert.equal(state.menstrualCycles[0].endDate, '2026-09-20');
+});
+
+// ---- 17c/17d/17e. 新增：AI 删周期 / 记录逐日 / 删逐日 ----
+test('delete_period 删除一条周期记录', async () => {
+  const user = await createUser({
+    email: null, passwordHash: null,
+    state: { menstrualCycles: [{ id: 'c1', startDate: '2026-09-01', endDate: '2026-09-05', durationDays: 5, cycleLengthDays: null, createdAt: 1, updatedAt: 1 }] },
+  });
+  const { callTool } = buildDomainTools(user.id, 'test-model');
+  const r = parse(await callTool('delete_period', { id: 'c1' }));
+  assert.equal(r.code, 'OK');
+  assert.equal(r.removed, true);
+  const state = await getState(user.id);
+  assert.equal(state.menstrualCycles.length, 0);
+});
+
+test('record_menstrual_day 按日期 upsert 逐日记录（可增可改，清空自动移除）', async () => {
+  const user = await createUser({ email: null, passwordHash: null, state: { menstrualDays: [] } });
+  const { callTool } = buildDomainTools(user.id, 'test-model');
+  const r1 = parse(await callTool('record_menstrual_day', { date: '2026-09-15', period: true, flow: '中', symptoms: ['腹痛'], spotting: false, bbt: 36.6 }));
+  assert.equal(r1.code, 'OK');
+  let state = await getState(user.id);
+  assert.equal(state.menstrualDays.length, 1);
+  assert.equal(state.menstrualDays[0].flow, '中');
+  // 增量修改：只改 flow，保留其它
+  const r2 = parse(await callTool('record_menstrual_day', { date: '2026-09-15', flow: '多' }));
+  assert.equal(r2.code, 'OK');
+  state = await getState(user.id);
+  assert.equal(state.menstrualDays[0].flow, '多');
+  assert.equal(state.menstrualDays[0].period, true);
+  // 清空所有字段 → 自动移除该日记录
+  const r3 = parse(await callTool('record_menstrual_day', { date: '2026-09-15', period: false, flow: null, symptoms: [], spotting: false, bbt: null }));
+  assert.equal(r3.code, 'DELETED');
+  state = await getState(user.id);
+  assert.equal(state.menstrualDays.length, 0);
+});
+
+test('delete_menstrual_day 删除某天逐日记录', async () => {
+  const user = await createUser({ email: null, passwordHash: null, state: { menstrualDays: [{ date: '2026-09-15', period: true }] } });
+  const { callTool } = buildDomainTools(user.id, 'test-model');
+  const r = parse(await callTool('delete_menstrual_day', { date: '2026-09-15' }));
+  assert.equal(r.code, 'OK');
+  assert.equal(r.removed, true);
+  const state = await getState(user.id);
+  assert.equal(state.menstrualDays.length, 0);
 });
 
 // ---- 19. 不调用任何 AI provider（无 DeepSeek 调用） ----

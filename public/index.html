@@ -3249,7 +3249,7 @@ async function uploadWallpaperImage(file) {
 function removeWallpaper() { DB.appearance.wallpaper = ''; saveDB(); applyTheme(); render(); }
 
 /* ================= SETTINGS / AI ================= */
-function aiSet() { if (!DB.aiSettings) DB.aiSettings = { aiName: 'Bunny', assistantAvatar: '', assistantAvatarUrl: '', bubbleOpacity: 0.9, model: 'deepseek-chat', systemPrompt: '', streaming: true, memory: true, autoCompress: true, chatBackground: null }; return DB.aiSettings; }
+function aiSet() { if (!DB.aiSettings) DB.aiSettings = { aiName: 'Bunny', assistantAvatar: '', assistantAvatarUrl: '', bubbleOpacity: 0.9, model: 'deepseek-chat', systemPrompt: '', streaming: true, memory: true, autoCompress: false, chatBackground: null }; return DB.aiSettings; }
 // ---- AI 助手（与「模型」解耦）：DB.assistants 持久化到后端 /api/state；aiSettings 里存「当前激活」配置 ----
 function defaultAssistant(id, name, model) { return { id, name, avatar: '', avatarUrl: '', personality: '温柔、体贴、简洁的 AI 伴侣', systemPrompt: '', model: model || 'deepseek-chat', createdAt: Date.now() }; }
 function ensureAssistants() {
@@ -4846,30 +4846,11 @@ function aiStateTriggerLabel(s) { const map = { task: '任务', habit: '习惯',
 /* ---- AI 动态 ---- */
 function aiLogActivity(type, text) {
   (DB.ai.activities || (DB.ai.activities = [])).unshift({ id: uid(), type, text, time: Date.now() });
-  aiTidyActivities();
   saveDB();
 }
-// 需求 20：约 50 条时自动整理 —— 去重、压缩流水账、保留重要记忆/状态（确定性压缩，不依赖异步 AI）
-function aiTidyActivities() {
-  const acts = DB.ai.activities || [];
-  if (acts.length < 50) return;
-  const keepTypes = { memory: 1, state: 1, chat: 1, journal: 1, plan: 1 };
-  const seen = new Set();
-  const deduped = [];
-  for (const a of acts) {
-    const key = a.type + '::' + a.text;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(a);
-  }
-  // 高价值动态全保留；低价值流水账（task/habit/shopping/music/weather）只留最近 12 条
-  const important = deduped.filter((a) => keepTypes[a.type]);
-  const flow = deduped.filter((a) => !keepTypes[a.type]).slice(0, 12);
-  let result = important.concat(flow).sort((a, b) => b.time - a.time);
-  const removed = acts.length - result.length;
-  if (removed > 0) result.push({ id: uid(), type: 'state', text: '♻ 自动整理了 ' + removed + ' 条流水动态（保留重要记忆与状态）', time: Date.now() });
-  DB.ai.activities = result;
-}
+// 保存所有AI动态：不再自动整理/裁剪流水动态。原逻辑在 ≥50 条时去重并把低价值动态删到最近 12 条，会丢失动态。
+// 用户要求保留全部 AI 动态，故改为无操作；aiLogActivity 也不再调用它。
+function aiTidyActivities() { /* no-op */ }
 function aiActivityIcon(type) { return { memory: '🧠', state: '💗', task: '✅', habit: '🌱', plan: '🎯', shopping: '🛒', music: '🎵', weather: '🌤', chat: '💬', journal: '📖' }[type] || '✨'; }
 // 只有「AI 自己写下的动态」才属于 AI Activity（结构化字段判断，绝不靠文字猜）。
 // 系统日志（actor=system）/ 用户内容（actor=user）/ 其他 entityType 一律不算。
