@@ -30,13 +30,13 @@ if (navigator.serviceWorker) { navigator.serviceWorker.getRegistrations().then(f
   --rose-tint: #fdeef3;
 
   --bg: #fbf7f3;
-  --card: rgba(255,255,255,0.62);
-  --card-2: rgba(255,255,255,0.45);
+  /* 已无 backdrop-filter 模糊（iOS 闪烁/崩页），卡片用高不透明度保持可读 */
+  --card: rgba(255,255,255,0.86);
+  --card-2: rgba(255,255,255,0.68);
   --card-solid: #ffffff;
   --border: rgba(210,180,188,0.28);
   --glass-border: rgba(255,255,255,0.6);
-  --spec: rgba(255,255,255,0.55); /* 液态玻璃顶部高光 */
-  --glass-blur: blur(15px) saturate(160%);
+  --spec: rgba(255,255,255,0.55); /* 玻璃顶部高光 */
   /* 氛围光晕（液态玻璃的背景光源，可按壁纸切换） */
   --blob1: rgba(255,178,196,0.55);
   --blob2: rgba(178,210,255,0.5);
@@ -50,15 +50,15 @@ if (navigator.serviceWorker) { navigator.serviceWorker.getRegistrations().then(f
   --shadow-pink: 0 8px 24px rgba(229,142,161,0.28);
   --radius: 20px;
   --radius-sm: 14px;
-  --bar-bg: rgba(251,247,243,0.5);
+  --bar-bg: rgba(251,247,243,0.94);
   --kb: 0px; /* 键盘高度，JS 写入 */
   --ease-out: cubic-bezier(0.22,1,0.36,1);
   --spring: cubic-bezier(0.34,1.25,0.64,1);
 }
 html[data-theme="dark"] {
   --bg: #1d1719;
-  --card: rgba(42,33,39,0.62);
-  --card-2: rgba(255,255,255,0.05);
+  --card: rgba(42,33,39,0.88);
+  --card-2: rgba(255,255,255,0.09);
   --card-solid: #2a2226;
   --border: rgba(255,255,255,0.07);
   --border-strong: rgba(255,255,255,0.16);
@@ -69,7 +69,7 @@ html[data-theme="dark"] {
   --shadow-md: 0 10px 32px rgba(0,0,0,0.55);
   --accent-tint: #3a2a30;
   --accent-line: #4a353d;
-  --bar-bg: rgba(29,23,25,0.55);
+  --bar-bg: rgba(29,23,25,0.94);
   --rose: #f06a92;
   --rose-tint: #3a2530;
   --glass-border: rgba(255,255,255,0.13);
@@ -84,7 +84,7 @@ html[data-theme="dark"][data-wall="sakura"] { --blob1: rgba(140,55,85,0.45); --b
 html[data-theme="dark"][data-wall="mist"] { --blob1: rgba(55,95,145,0.45); --blob2: rgba(55,130,95,0.4); --blob3: rgba(95,75,145,0.38); }
 html[data-theme="dark"][data-wall="peach"] { --blob1: rgba(150,95,55,0.45); --blob2: rgba(150,65,95,0.4); --blob3: rgba(150,125,60,0.38); }
 html[data-theme="dark"][data-wall="lilac"] { --blob1: rgba(100,75,150,0.45); --blob2: rgba(150,70,110,0.4); --blob3: rgba(60,95,150,0.38); }
-html { font-size: calc(15px * var(--fs)); }
+html { font-size: calc(16.5px * var(--fs)); }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   background: var(--bg); color: var(--text);
@@ -134,7 +134,6 @@ button, input, textarea, select { font-family: inherit; color: inherit; }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
   display: flex; align-items: stretch;
   background: var(--bar-bg);
-  backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
   border: 1px solid var(--glass-border); border-bottom: none;
   border-radius: 26px 26px 0 0;
   box-shadow: 0 -6px 30px rgba(150,100,115,0.16), inset 0 1px 0 var(--spec);
@@ -193,7 +192,6 @@ button, input, textarea, select { font-family: inherit; color: inherit; }
 .card {
   background: var(--card); border: 1px solid var(--glass-border); border-radius: var(--radius);
   box-shadow: var(--shadow), inset 0 1px 0 var(--spec);
-  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
 }
 .card-pad { padding: 18px; }
 .h1 { font-size: 1.87rem; font-weight: 800; letter-spacing: 0.3px; }
@@ -254,7 +252,6 @@ button, input, textarea, select { font-family: inherit; color: inherit; }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0;
   background: var(--card);
-  backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--glass-border); border-bottom: none;
   border-radius: 26px 26px 0 0;
   box-shadow: var(--shadow-md), inset 0 1px 0 var(--spec);
@@ -273,7 +270,7 @@ button, input, textarea, select { font-family: inherit; color: inherit; }
 
 /* ============ Toast ============ */
 #toastRoot { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 500; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
-.toast { background: var(--card); border: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: var(--text); padding: 10px 20px; border-radius: 999px; font-size: 0.9rem; box-shadow: var(--shadow-md), inset 0 1px 0 var(--spec); animation: toastIn 0.3s var(--spring); display: flex; align-items: center; gap: 8px; max-width: 86vw; }
+.toast { background: var(--card); border: 1px solid var(--glass-border); color: var(--text); padding: 10px 20px; border-radius: 999px; font-size: 0.9rem; box-shadow: var(--shadow-md), inset 0 1px 0 var(--spec); animation: toastIn 0.3s var(--spring); display: flex; align-items: center; gap: 8px; max-width: 86vw; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-12px) scale(0.9); } to { opacity: 1; transform: none; } }
 .toast.out { opacity: 0; transform: translateY(-8px); transition: 0.25s; }
 
@@ -289,7 +286,6 @@ button, input, textarea, select { font-family: inherit; color: inherit; }
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   padding: 18px; box-shadow: var(--shadow), inset 0 1px 0 var(--spec);
-  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
 }
 html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--accent-tint), rgba(60,42,50,0.4) 70%); }
 .ai-card::after {
@@ -341,7 +337,6 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 .habit-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .habit-chip {
   background: var(--card); border: 1px solid var(--glass-border); border-radius: 18px;
-  backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%);
   box-shadow: var(--shadow), inset 0 1px 0 var(--spec);
   padding: 12px 6px; text-align: center; cursor: pointer;
   transition: transform 0.16s var(--spring), background 0.2s, border-color 0.2s;
@@ -389,7 +384,7 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 .chat-head {
   flex-shrink: 0; display: flex; align-items: center; gap: 10px;
   padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
-  background: var(--bar-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  background: var(--bar-bg);
   border-bottom: 1px solid var(--border); z-index: 2;
 }
 .chat-avatar { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0; }
@@ -409,10 +404,10 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 .dots i:nth-child(2) { animation-delay: 0.18s; } .dots i:nth-child(3) { animation-delay: 0.36s; }
 @keyframes dotB { 0%,60%,100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-5px); opacity: 1; } }
 /* 回到底部 */
-#toBottom { position: absolute; right: 16px; bottom: calc(76px + var(--kb)); width: 38px; height: 38px; border-radius: 50%; background: var(--card); border: 1px solid var(--glass-border); box-shadow: var(--shadow-md), inset 0 1px 0 var(--spec); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: var(--accent-2); font-size: 1.05rem; cursor: pointer; display: none; align-items: center; justify-content: center; z-index: 5; transition: bottom 0.22s ease-out; }
+#toBottom { position: absolute; right: 16px; bottom: calc(76px + var(--kb)); width: 38px; height: 38px; border-radius: 50%; background: var(--card); border: 1px solid var(--glass-border); box-shadow: var(--shadow-md), inset 0 1px 0 var(--spec); color: var(--accent-2); font-size: 1.05rem; cursor: pointer; display: none; align-items: center; justify-content: center; z-index: 5; transition: bottom 0.22s ease-out; }
 #toBottom.show { display: flex; animation: popIn 0.25s var(--spring); }
-.composer { flex-shrink: 0; display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px calc(10px + var(--kb)); border-top: 1px solid var(--glass-border); background: var(--bar-bg); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); z-index: 2; transition: padding 0.22s ease-out; }
-.c-btn { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border); background: var(--card); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); cursor: pointer; font-size: 1.15rem; color: var(--accent-2); transition: transform 0.14s var(--spring), background 0.15s; }
+.composer { flex-shrink: 0; display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px calc(10px + var(--kb)); border-top: 1px solid var(--glass-border); background: var(--bar-bg); z-index: 2; transition: padding 0.22s ease-out; }
+.c-btn { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border); background: var(--card); cursor: pointer; font-size: 1.15rem; color: var(--accent-2); transition: transform 0.14s var(--spring), background 0.15s; }
 .c-btn:active { transform: scale(0.88); }
 .c-btn.send { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: none; color: #fff; box-shadow: var(--shadow-pink); }
 .c-btn.send:disabled { opacity: 0.45; }
@@ -477,7 +472,7 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 .page-head {
   flex-shrink: 0; display: flex; align-items: center; gap: 4px;
   padding: calc(8px + env(safe-area-inset-top)) 12px 10px;
-  background: var(--bar-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  background: var(--bar-bg);
   border-bottom: 1px solid var(--border);
 }
 .page-back { border: none; background: none; font-size: 1.6rem; color: var(--accent-2); cursor: pointer; line-height: 1; padding: 2px 8px 2px 2px; transition: transform 0.14s; }
@@ -498,7 +493,7 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 
 .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .cal-title { font-weight: 700; font-size: 1.02rem; }
-.cal-nav { border: 1px solid var(--glass-border); background: var(--card); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); box-shadow: inset 0 1px 0 var(--spec); width: 34px; height: 34px; border-radius: 50%; color: var(--text-soft); cursor: pointer; font-size: 0.95rem; transition: transform 0.14s; }
+.cal-nav { border: 1px solid var(--glass-border); background: var(--card); box-shadow: inset 0 1px 0 var(--spec); width: 34px; height: 34px; border-radius: 50%; color: var(--text-soft); cursor: pointer; font-size: 0.95rem; transition: transform 0.14s; }
 .cal-nav:active { transform: scale(0.88); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .cal-dow { text-align: center; font-size: 0.72rem; color: var(--text-faint); font-weight: 700; padding: 6px 0; }
@@ -524,7 +519,6 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
   width: 100%; padding: 13px; border-radius: 16px;
   border: 1px solid var(--glass-border);
   background: var(--card);
-  backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%);
   box-shadow: inset 0 1px 0 var(--spec);
   font-size: 1rem; font-weight: 600; color: var(--text-soft);
   cursor: pointer; transition: all 0.2s var(--spring);
@@ -532,11 +526,11 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 .per-toggle:active { transform: scale(0.97); }
 .per-toggle.on { background: var(--rose); border-color: var(--rose); color: #fff; box-shadow: 0 6px 18px rgba(239,90,130,0.35), inset 0 1px 0 rgba(255,255,255,0.35); }
 .flow-row { display: flex; gap: 8px; margin-top: 10px; }
-.flow-chip { flex: 1; padding: 9px 0; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--card); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); box-shadow: inset 0 1px 0 var(--spec); font-size: 0.9rem; color: var(--text-soft); cursor: pointer; transition: all 0.15s; text-align: center; }
+.flow-chip { flex: 1; padding: 9px 0; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--card); box-shadow: inset 0 1px 0 var(--spec); font-size: 0.9rem; color: var(--text-soft); cursor: pointer; transition: all 0.15s; text-align: center; }
 .flow-chip:active { transform: scale(0.95); }
 .flow-chip.on { background: var(--rose-tint); border-color: var(--rose); color: var(--rose); font-weight: 700; }
 .symp-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
-.symp-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--glass-border); background: var(--card); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); box-shadow: inset 0 1px 0 var(--spec); font-size: 0.85rem; color: var(--text-soft); cursor: pointer; transition: all 0.15s; }
+.symp-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--glass-border); background: var(--card); box-shadow: inset 0 1px 0 var(--spec); font-size: 0.85rem; color: var(--text-soft); cursor: pointer; transition: all 0.15s; }
 .symp-chip:active { transform: scale(0.93); }
 .symp-chip.on { background: var(--rose-tint); border-color: var(--rose); color: var(--rose); font-weight: 600; }
 .hist-row { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--border); }
@@ -592,8 +586,8 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 }
 .bg-thumb { width: 64px; height: 40px; border-radius: 10px; background-size: cover; background-position: center; border: 1px solid var(--glass-border); flex-shrink: 0; }
 
-/* ============ 聊天底部让位：进入聊天时 Tab 栏缩小（见下方 .mini），composer 贴底 ============ */
-#app[data-tab="chat"] #v-chat { bottom: calc(62px + env(safe-area-inset-bottom)); }
+/* ============ 聊天底部让位：进入聊天时 Tab 栏缩小（见上方 .mini），composer 贴住 mini 栏顶 ============ */
+#app[data-tab="chat"] #v-chat { bottom: calc(46px + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) {
   #app[data-tab="chat"] #v-chat { bottom: 66px; }
 }
@@ -603,7 +597,7 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 .chat-scrim.show { opacity: 1; pointer-events: auto; }
 .chat-drawer {
   position: fixed; left: 0; top: 0; bottom: 0; width: 284px; max-width: 84vw; z-index: 95;
-  background: var(--card); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+  background: var(--card);
   border-right: 1px solid var(--glass-border); box-shadow: 4px 0 28px rgba(0,0,0,0.14);
   transform: translateX(-103%); transition: transform 0.3s var(--ease-out);
   display: flex; flex-direction: column; padding: calc(14px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
@@ -622,7 +616,7 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 .cd-item .cd-menu { border: none; background: none; color: var(--text-faint); cursor: pointer; padding: 2px 6px; border-radius: 8px; flex-shrink: 0; font-size: 1rem; }
 /* 空会话建议 chips（参考旧版） */
 .chat-suggest { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 4px; }
-.chat-suggest .chip { cursor: pointer; font-size: 0.82rem; padding: 7px 14px; background: var(--card); backdrop-filter: blur(10px); box-shadow: var(--shadow); transition: transform 0.14s var(--spring); }
+.chat-suggest .chip { cursor: pointer; font-size: 0.82rem; padding: 7px 14px; background: var(--card); box-shadow: var(--shadow); transition: transform 0.14s var(--spring); }
 .chat-suggest .chip:active { transform: scale(0.93); }
 /* 引用卡片（composer 上方，参考旧版 quote-card） */
 .quote-card { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; margin: 0 14px 8px; border: 1px solid var(--accent-line); border-left: 3px solid var(--accent); border-radius: 12px; background: var(--accent-tint); font-size: 0.85rem; color: var(--text-soft); }
@@ -631,6 +625,9 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 /* 气泡内引用块 */
 .bq { display: block; margin-bottom: 6px; padding: 6px 9px; border-left: 3px solid rgba(255,255,255,0.55); border-radius: 8px; background: rgba(255,255,255,0.16); font-size: 0.8rem; line-height: 1.5; }
 .bubble.in .bq { border-left-color: var(--accent); background: var(--accent-tint); color: var(--text-soft); }
+/* 气泡内行内代码 */
+.bubble .ic { font-family: ui-monospace, monospace; font-size: 0.88em; background: rgba(120,90,100,0.1); border-radius: 6px; padding: 1px 5px; }
+.bubble.out .ic { background: rgba(255,255,255,0.22); }
 
 /* ============ 习惯详情页 ============ */
 .habit-ico { width: 40px; height: 40px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0; border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 var(--spec); }
@@ -677,7 +674,7 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 .toy-chips .chip { cursor: pointer; flex-shrink: 0; transition: transform 0.14s var(--spring); }
 .toy-chips .chip:active { transform: scale(0.93); }
 /* 指令回执（居中系统胶囊，同旧版 ai-action-notice 视觉体系） */
-.sys-pill { align-self: center; padding: 5px 14px; border-radius: 999px; font-size: 0.78rem; color: var(--text-faint); background: var(--accent-tint); border: 1px solid var(--accent-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: msgIn 0.28s var(--ease-out) both; }
+.sys-pill { align-self: center; padding: 5px 14px; border-radius: 999px; font-size: 0.78rem; color: var(--text-faint); background: var(--accent-tint); border: 1px solid var(--accent-line); animation: msgIn 0.28s var(--ease-out) both; }
 
 /* ============ Splash（入场动画） ============ */
 #splash {
@@ -758,6 +755,14 @@ html[data-kb] #app { transition: opacity 0.55s var(--ease-out), transform 0.22s 
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+/* 聊天气泡的轻量格式：**粗体** *斜体* ~~删除线~~ `代码`（先转义再替换，安全） */
+function fmtText(s) {
+  return esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\*([^*\n]+)\*/g, '<i>$1</i>')
+    .replace(/~~([^~]+)~~/g, '<s>$1</s>')
+    .replace(/`([^`\n]+)`/g, '<code class="ic">$1</code>');
+}
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
 function dstr(d) { return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
 function todayStr() { return dstr(new Date()); }
@@ -1540,7 +1545,7 @@ function msgNode(m, animate) {
   el.className = 'msg ' + m.who;
   const name = m.who === 'in' ? DB.ai.name : DB.profile.name;
   el.innerHTML = '<div class="m-meta">' + esc(name) + ' · ' + new Date(m.ts).toTimeString().slice(0, 5) + '</div>'
-    + '<div class="bubble ' + m.who + '">' + (m.quote ? '<span class="bq">' + esc(m.quote) + '</span>' : '') + esc(m.text) + '</div>';
+    + '<div class="bubble ' + m.who + '">' + (m.quote ? '<span class="bq">' + esc(m.quote) + '</span>' : '') + fmtText(m.text) + '</div>';
   if (!animate) el.style.animation = 'none';
   bindMsgActions(el, m);
   return el;
@@ -1661,7 +1666,7 @@ function aiReply(userText) {
     let i = 0;
     const step = () => {
       i = Math.min(reply.length, i + 1 + (Math.random() < 0.3 ? 1 : 0));
-      bubble.textContent = reply.slice(0, i);
+      bubble.innerHTML = fmtText(reply.slice(0, i));
       if (nearBottom()) scrollBottom(false);
       if (i < reply.length) setTimeout(step, 26 + Math.random() * 40);
       else {
@@ -3021,7 +3026,7 @@ function toyMsgNode(m) {
   el.className = 'msg ' + m.who;
   const name = m.who === 'in' ? DB.ai.name : DB.profile.name;
   el.innerHTML = '<div class="m-meta">' + esc(name) + ' · ' + new Date(m.ts).toTimeString().slice(0, 5) + '</div>'
-    + '<div class="bubble ' + m.who + '">' + esc(m.text) + '</div>';
+    + '<div class="bubble ' + m.who + '">' + fmtText(m.text) + '</div>';
   return el;
 }
 let _toyBusy = false;
@@ -3091,10 +3096,12 @@ $('#fab').addEventListener('click', () => {
 });
 
 /* ============================================================
-   iOS 键盘适配：只抬输入框
-   iOS 弹键盘时会滚动可视视口（offsetTop 增大），把整个界面往上推。
-   这里反向 translate #app 把界面钉回原位（背景/头部/底部栏都不动），
-   再只给 composer 加 padding，让它恰好停在键盘上沿。
+   iOS 键盘适配：只抬输入框（v3，可视坐标测量，不依赖 innerHeight）
+   iOS 弹键盘会滚动可视视口（offsetTop↑）把整个界面往上推，且 innerHeight
+   行为随系统版本变。这里：
+   1) 反向 translate #app 抵消滚动，把背景/头部/底部栏钉死在原位；
+   2) composer 抬升量 = composer 盒子底边 - visualViewport.height（键盘上沿），
+      两者都是可视视口坐标，测量目标（盒子底边）不随 padding 变化，无反馈环。
    ============================================================ */
 function bindKeyboard() {
   if (!window.visualViewport) return;
@@ -3104,25 +3111,28 @@ function bindKeyboard() {
     const vv = window.visualViewport;
     const off = vv.offsetTop || 0;
     const chatActive = $('#v-chat').classList.contains('active');
-    let lift = 0;
-    if (chatActive) {
-      const b = parseFloat(getComputedStyle($('#v-chat')).bottom) || 0; // v-chat 底边距屏幕底（mini 栏占位）
-      lift = Math.max(0, window.innerHeight - vv.height - b); // 输入框需要抬升的高度
-    }
-    const pinning = chatActive && (off > 1 || lift > 0);
+    const composer = chatActive ? $('#v-chat .composer') : null;
     clearTimeout(root.__kbT);
-    if (pinning) {
-      root.setAttribute('data-kb', '1'); // 切换为快过渡，跟随键盘动画
-      app.style.transform = off > 1 ? 'translateY(' + off + 'px)' : '';
-      root.style.setProperty('--kb', lift + 'px');
-      if (lift > 0) scrollBottom(false);
-    } else {
-      root.style.setProperty('--kb', '0px');
-      if (app.style.transform) {
-        app.style.transform = '';
-        root.__kbT = setTimeout(() => root.removeAttribute('data-kb'), 260); // 等回落动画结束再恢复慢速过渡
-      } else root.removeAttribute('data-kb');
+    if (composer) {
+      const newKb = Math.max(0, Math.ceil(composer.getBoundingClientRect().bottom - vv.height - 2));
+      const active = off > 1 || newKb > 0;
+      if (active) {
+        root.setAttribute('data-kb', '1'); // 快过渡，跟随键盘动画
+        app.style.transform = off > 1 ? 'translateY(' + off + 'px)' : '';
+        const was = root.__curKb || 0;
+        root.style.setProperty('--kb', newKb + 'px');
+        root.__curKb = newKb;
+        if (newKb > 0 && !was) scrollBottom(false); // 键盘刚打开：消息贴底
+        return;
+      }
     }
+    // 键盘关闭 / 不在聊天页：复位
+    root.style.setProperty('--kb', '0px');
+    root.__curKb = 0;
+    if (app.style.transform) {
+      app.style.transform = '';
+      root.__kbT = setTimeout(() => root.removeAttribute('data-kb'), 260); // 等回落动画结束再恢复慢速过渡
+    } else root.removeAttribute('data-kb');
   };
   window.__kbSync = onResize;
   window.visualViewport.addEventListener('resize', onResize);
@@ -3382,7 +3392,7 @@ aiReply = async function (userText) {
   let i = 0;
   const step = () => {
     i = Math.min(reply.length, i + 1 + (Math.random() < 0.3 ? 1 : 0));
-    bubble.textContent = reply.slice(0, i);
+    bubble.innerHTML = fmtText(reply.slice(0, i));
     if (nearBottom()) scrollBottom(false);
     if (i < reply.length) setTimeout(step, 18 + Math.random() * 26);
     else {
