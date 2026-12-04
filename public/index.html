@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content">
 <title>Bunny's Home</title>
 <script>
 /* v2 不需要 service worker：卸载旧版残留的 sw.js，避免手机继续命中旧缓存 */
@@ -131,7 +131,7 @@ button, input, textarea, select { font-family: inherit; color: inherit; }
 
 /* ============ 底部 Tab 栏（悬浮液态玻璃胶囊） ============ */
 #tabbar {
-  position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 80;
+  position: fixed; left: 12px; right: 12px; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 80;
   display: flex; align-items: stretch;
   background: var(--bar-bg);
   backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
@@ -684,15 +684,15 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
   display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px;
   transition: opacity 0.55s ease, transform 0.55s ease; overflow: hidden;
 }
-#splash.fade { opacity: 0; transform: scale(1.06); pointer-events: none; }
+#splash.fade { opacity: 0; transform: scale(1.14); pointer-events: none; }
 /* 两颗漂浮光斑，呼应玻璃光晕 */
 .splash-blob { position: absolute; border-radius: 50%; filter: blur(50px); opacity: 0.55; animation: blobDrift 5s ease-in-out infinite alternate; }
 .sb1 { width: 260px; height: 260px; background: var(--blob1); top: -40px; left: -50px; }
 .sb2 { width: 300px; height: 300px; background: var(--blob2); bottom: -60px; right: -60px; animation-delay: 1.2s; }
 @keyframes blobDrift { from { transform: translate(0, 0) scale(1); } to { transform: translate(24px, -18px) scale(1.1); } }
-.splash-heart { font-size: 3rem; color: var(--accent); position: relative; animation: heartIn 0.7s var(--spring) both, heartBreath 3s 0.85s ease-in-out infinite; }
+.splash-heart { font-size: 3.6rem; color: var(--accent); position: relative; animation: heartIn 0.7s var(--spring) both, heartBreath 3s 0.85s ease-in-out infinite; }
 @keyframes heartIn { 0% { opacity: 0; transform: scale(0.3) translateY(14px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
-.splash-name { font-family: 'Ink Free', cursive; font-size: 1.35rem; color: var(--text-soft); letter-spacing: 2px; position: relative; animation: splashUp 0.5s 0.28s both; }
+.splash-name { font-family: 'Ink Free', cursive; font-size: 1.55rem; color: var(--text-soft); letter-spacing: 2px; position: relative; animation: splashUp 0.5s 0.28s both; }
 .splash-sub { font-size: 0.85rem; color: var(--text-faint); position: relative; animation: splashUp 0.5s 0.42s both; }
 @keyframes splashUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 /* Splash 淡出后，App 主体轻轻升起 */
@@ -3314,6 +3314,7 @@ async function refreshAfterChat() {
     _suppressSync = false;
     saveDB();
     renderHome(); renderTasks(); renderJournal(); renderMe(); renderChatDrawer();
+    refreshAvatars();
   } catch (e) { /* 静默 */ }
 }
 function backendRename(chat, name) { if (!chat.backendId) return; apiJson('/api/sessions/' + chat.backendId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).catch(() => {}); }
@@ -3465,6 +3466,7 @@ async function initApp() {
   renderHome(); renderTasks(); renderJournal(); renderMe();
   renderChatMsgs(false);
   renderChatDrawer();
+  refreshAvatars();
   if (ok) {
     setBackendStatus(true);
     toast('已从云端导入 · 记忆 ' + DB.memories.length + ' · 动态 ' + DB.feed.length + ' · 笔记 ' + DB.notes.length);
