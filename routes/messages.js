@@ -142,7 +142,7 @@ async function notifyReply(model, content) {
 // GET /api/sessions/:sessionId/messages —— 消息列表（?limit=）
 router.get('/:sessionId/messages', async (req, res, next) => {
   try {
-    const limit = Math.min(parseInt(req.query.limit) || 100, 500);
+    const limit = Math.min(parseInt(req.query.limit) || 100, 10000);
     const messages = await listMessages(req.params.sessionId, { limit, visibleOnly: false });
     res.json({ messages });
   } catch (e) {

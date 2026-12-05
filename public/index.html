@@ -3600,7 +3600,7 @@ async function loadSessions() {
     for (const s of sessions) {
       let msgs = [];
       try {
-        const mm = await apiJson('/api/sessions/' + s.id + '/messages?limit=500');
+        const mm = await apiJson('/api/sessions/' + s.id + '/messages?limit=10000');
         msgs = (mm.messages || []).filter(m => m.visible !== false && (m.content || (m.metadata && Array.isArray(m.metadata.attachments) && m.metadata.attachments.length))).map(m => ({
           id: m.id, who: (m.role === 'user' ? 'out' : 'in'), text: m.content || '',
           attachments: (m.metadata && Array.isArray(m.metadata.attachments)) ? m.metadata.attachments.map(a => ({ id: a.id, fileName: a.fileName, mimeType: a.mimeType, kind: a.kind, publicUrl: a.publicUrl, fileUrl: a.fileUrl })) : null,
