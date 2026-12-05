@@ -1421,6 +1421,7 @@ function renderChat() {
     + '</aside>';
   renderChatMsgs(false);
   renderChatDrawer();
+  renderAttachSlot();
   $('#chatSend').addEventListener('click', sendMsg);
   $('#chatInput').addEventListener('input', () => {
     const inp = $('#chatInput');
