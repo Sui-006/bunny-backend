@@ -3535,9 +3535,10 @@ async function loadSessions() {
     saveDB();
   } catch (e) { console.warn('[chat] 会话加载失败：', e && e.message); }
 }
-async function realChat(sid, content, attachmentIds) {
+async function realChat(sid, content, attachmentIds, intimate) {
   const body = { content, model: activeModel(), notify: !(document.visibilityState === 'visible' && document.hasFocus()) };
   if (Array.isArray(attachmentIds) && attachmentIds.length) body.attachmentIds = attachmentIds;
+  if (intimate) body.intimate = true;
   const resp = await fetch(API_BASE + '/api/sessions/' + sid + '/messages', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
@@ -3661,7 +3662,7 @@ toyRespond = async function (text) {
   try {
     // 亲密对话复用当前主对话的会话（同一助手、同一上下文，不再单独开「爱呀·亲密频道」新窗口）
     const sid = await ensureSession(activeChat());
-    if (sid) { const r = await realChat(sid, text); if (r && r.trim()) reply = r; }
+    if (sid) { const r = await realChat(sid, text, null, true); if (r && r.trim()) reply = r; }
   } catch (e) { /* 回退 */ }
   setTimeout(() => {
     DB.toyChat.push({ id: uid(), who: 'in', text: reply, ts: Date.now() });

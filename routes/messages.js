@@ -183,7 +183,9 @@ router.post('/:sessionId/messages', async (req, res, next) => {
     // 明确偏好→立即更新画像；重复行为→计数达阈值才更新；其它消息→完全不写库。绝不每轮重建画像。
     try { await maybeLearnStyle(userId, content); } catch (e) { console.warn('[messages] 风格学习失败（不阻断对话）：', e.message); }
     const toyNote = await resolveToyNote(content, app);
-    const built = await buildAIContext({ sessionId, doc, settings, content, model, tools, callTool, quotedDynamic, quotedRecord, pendingJournalText, toyNote });
+    // 亲密对话（爱呀）场景标记：前端在爱呀频道发消息时带 intimate=true，注入对应 system 场景说明
+    const intimate = !!req.body?.intimate;
+    const built = await buildAIContext({ sessionId, doc, settings, content, model, tools, callTool, quotedDynamic, quotedRecord, pendingJournalText, toyNote, intimate });
     await augmentLastUserMessage(built.messages, attachmentRows);
 
     const stream = settings.stream && tools.length === 0;
