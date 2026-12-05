@@ -3472,6 +3472,7 @@ function v2ToDoc() {
     profile: { name: DB.profile.name, signature: DB.profile.sig, avatar: DB.profile.avatar },
     appearance: { theme: DB.theme, accent: DB.accent, wallpaper: DB.wallpaper, fontScale: DB.fs },
     aiSettings: { aiName: DB.ai.name, assistantAvatar: DB.ai.avatar },
+    journal,
     notifSettings: Object.assign({}, DB.notif),
     tasks: (DB.tasks || []).map(t => ({ id: t.id, planId: null, weeklyPlanId: null, monthlyPlanId: null, stagePlanId: null, longTermPlanId: null, order: t.order || 0, createdAt: t.createdAt || Date.now(), title: t.title, date: t.date, time: t.time || '', completed: !!t.done, priority: t.prio || 'med', note: t.note || '', tags: t.tags || [] })),
     habits: (DB.habits || []).map(h => ({ id: h.id, name: h.name, icon: h.icon, color: h.color || '', frequency: (h.freq === '工作日' ? 'weekdays' : 'daily'), goal: h.goal || 1, reminderTime: h.reminderTime || '', streak: h.streak || 0, completions: (Array.isArray(h.completions) ? h.completions : (h.done ? [todayStr()] : [])), freq: h.freq || '每天', done: !!h.done, createdAt: h.createdAt || Date.now() })),
