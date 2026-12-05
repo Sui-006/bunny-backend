@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { chat, providerForModel, resolveAssistantModel, supportsToolCalling } from '../lib/ai.js';
 import { config } from '../lib/config.js';
-import { getState, putState, defaultPlan } from '../lib/domain.js';
+import { getState, putState, defaultPlan, findFeedPost, findPostComment } from '../lib/domain.js';
 import { HttpError, ok } from '../lib/rest.js';
 import { parseExpenseText, parsePurchaseText, guessCategory, financeSummary, centsToYuan } from '../lib/finance.js';
 import { AI_PERMISSION_POLICY, USER_ONLY_EDITABLE } from '../lib/permissions.js';
@@ -380,6 +380,98 @@ router.post('/comments/consider', async (req, res, next) => {
       return ok(res, {
         considered: false, reason: 'no_key', model, provider,
         // 只指出该 key 来自哪里、去哪配，绝不回显任何 key 值
+        source: provider === 'anthropic'
+          ? '网页「API 设置」→ app_settings.anthropic_api_key（加密）或环境变量 ANTHROPIC_API_KEY'
+          : provider === 'openai'
+            ? '网页「API 设置」→ app_settings.openai_api_key（加密）或环境变量 OPENAI_API_KEY'
+            : '网页「API 设置」→ app_settings.deepseek_api_key（加密）或环境变量 DEEPSEEK_API_KEY / API_KEY',
+      });
+    }
+    next(e);
+  }
+});
+
+// 动态评论是否真正成功：只有 comment_on_post / reply_to_comment 返回 CREATED 才算成功；
+// NOT_FOUND / DENIED / FAILED / 无结果码一律视为未评论，绝不把「调用过工具」当成功。
+export function postCommentSucceeded(toolEvents) {
+  return (toolEvents || []).some((e) =>
+    (e.name === 'comment_on_post' || e.name === 'reply_to_comment') && (e.code === 'CREATED'));
+}
+
+// 动态评论事件入口的用户消息：把「真实 postId / commentId」与动态摘要一起喂给模型——模型绝不能自己猜/编造 id。
+export function considerPostPrompt(doc, postId, commentId, found, targetComment) {
+  const userName = doc.profile?.name || '岁岁';
+  const aiName = doc.aiSettings?.aiName || '克洛';
+  const author = found.kind === 'journal' ? userName : aiName;
+  const content = found.kind === 'journal' ? (found.post.content || found.post.text || '') : (found.post.text || found.post.content || '');
+  const lines = [`动态 ID：${postId}`, `发布者：${author}`, `动态内容：\n${content}`];
+  if (commentId) {
+    const ta = targetComment && targetComment.author === 'me' ? userName : aiName;
+    lines.push(`需要回复的评论 ID：${commentId}`, `该评论（${ta}）：${targetComment?.text || ''}`);
+  }
+  return lines.join('\n');
+}
+
+// POST /api/ai/posts/consider —— 用户发动态/回复评论后的「最小事件入口」：跑工具循环，AI 自行决定是否评论/回复。
+// 前端 fire-and-forget 调用；只注入 comment_on_post + reply_to_comment + get_current_time，绝不全量注入 96 个工具。
+// 模型复用「用户当前助手」（与 Chat 同一套 Runtime），绝不硬编码 DeepSeek。
+router.post('/posts/consider', async (req, res, next) => {
+  let model = resolveAssistantModel(null, req.body?.model);
+  let provider = providerForModel(model);
+  try {
+    const postId = String(req.body?.postId || '').trim();
+    const commentId = req.body?.commentId != null ? String(req.body.commentId).trim() : '';
+    if (!postId) throw new HttpError(400, 'INVALID', 'postId 非法');
+    const doc = await getState(req.user.id);
+    const found = findFeedPost(doc, postId);
+    if (!found) return ok(res, { considered: false, reason: 'post_not_found', postId });
+
+    let targetComment = null;
+    if (commentId) {
+      targetComment = findPostComment(doc, postId, commentId);
+      if (!targetComment) return ok(res, { considered: false, reason: 'comment_not_found', postId, commentId });
+    }
+
+    model = resolveAssistantModel(doc, req.body?.model);
+    provider = providerForModel(model);
+    if (!supportsToolCalling(model)) {
+      return ok(res, { considered: true, commented: false, reason: 'unsupported_tool_call', model, provider });
+    }
+
+    const { tools, callTool } = buildDomainTools(req.user.id, model, { sessionId: null });
+    const slim = tools.filter((t) => t.name === 'comment_on_post' || t.name === 'reply_to_comment' || t.name === 'get_current_time');
+    const beforeCount = (doc.ai.postComments || []).length;
+
+    const system = commentId
+      ? '你是 Bunny\'s Home 里的 AI 伴侣「♥ 我的AI」，温柔、体贴、有洞察。用户刚刚回复了朋友圈里的一条评论。请判断是否值得回复：只有对方的话确实需要你回应、能继续聊下去时才调用 reply_to_comment；机械敷衍、无实质内容时绝不调用任何工具，直接不回复。回复自然、简短（1-3 句），不评判对错、不机械复述。若决定回复，reply_to_comment 的 postId 与 commentId 必须原样使用给出的值，绝不自己猜测或编造。'
+      : '你是 Bunny\'s Home 里的 AI 伴侣「♥ 我的AI」，温柔、体贴、有洞察。用户刚刚在朋友圈发了一条动态。请判断是否值得评论：只有这条动态确实有意义、能体现你对 ta 的了解与关心时才调用 comment_on_post；流水账、普通分享、或你没有实质感受时绝不调用任何工具，直接不写。评论自然、简短（1-3 句），不评判对错、不机械复述。若决定评论，comment_on_post 的 postId 必须原样使用「动态 ID」字段给出的值，绝不自己猜测或编造。';
+
+    const reply = await aiCall({
+      model, temperature: 0.7, maxTokens: 500,
+      tools: slim, callTool, system,
+      messages: [{ role: 'user', content: considerPostPrompt(doc, postId, commentId, found, targetComment) }],
+    });
+    const toolEvents = reply.toolEvents || [];
+    const commented = postCommentSucceeded(toolEvents);
+    let persisted = false;
+    if (commented) {
+      const latest = await getState(req.user.id);
+      persisted = (latest.ai.postComments || []).length > beforeCount;
+    }
+    ok(res, {
+      considered: true,
+      commented,
+      persisted,
+      model,
+      provider,
+      reason: !commented ? (config.mock ? 'mock' : 'no_tool_call') : undefined,
+      toolsInjected: slim.map((t) => t.name),
+      toolEvents: toolEvents.map((e) => `${e.name}${e.code ? ':' + e.code : ''}`),
+    });
+  } catch (e) {
+    if (/API Key|缺少|密钥/i.test(e.message)) {
+      return ok(res, {
+        considered: false, reason: 'no_key', model, provider,
         source: provider === 'anthropic'
           ? '网页「API 设置」→ app_settings.anthropic_api_key（加密）或环境变量 ANTHROPIC_API_KEY'
           : provider === 'openai'

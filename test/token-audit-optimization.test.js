@@ -45,9 +45,9 @@ test('life 是只读上下文领域，绝不触发工具注入', () => {
 
 // ---------------- Tool→Domain 映射完整性 ----------------
 
-test('每个工具要么在 CORE_ALWAYS_TOOLS，要么在 TOOL_DOMAIN_MAP 有归属（共 94 个）', () => {
+test('每个工具要么在 CORE_ALWAYS_TOOLS，要么在 TOOL_DOMAIN_MAP 有归属（共 74 个）', () => {
   const { names } = buildDomainTools('x', 'test-model');
-  assert.equal(names.length, 94);
+  assert.equal(names.length, 74);
   const core = new Set(CORE_ALWAYS_TOOLS);
   for (const n of names) {
     assert.ok(core.has(n) || TOOL_DOMAIN_MAP[n], `工具 ${n} 缺少领域映射`);
@@ -62,7 +62,7 @@ test('TOOL_DOMAIN_MAP / CORE_ALWAYS_TOOLS 里没有幽灵工具名（全为真�
 
 // ---------------- 按领域裁剪工具注入 ----------------
 
-test('普通聊天只注入核心工具（10 个），远小于全量 94', () => {
+test('普通聊天只注入核心工具（10 个），远小于全量 74', () => {
   const full = buildDomainTools('x', 'test-model').tools;
   const core = toolsForDomains([]);
   assert.equal(core.length, CORE_ALWAYS_TOOLS.length);
@@ -70,30 +70,32 @@ test('普通聊天只注入核心工具（10 个），远小于全量 94', () =>
   assert.ok(core.length < full.length / 2, '核心工具应远少于全量');
 });
 
-test('shopping 聊天只带 shopping + 核心，不带 finance/health/plan 工具', () => {
+test('shopping 聊天只带 shopping + 核心，不带 finance/health/feed/medical 工具', () => {
   const ts = toolsForDomains(detectToolDomains('把买猫粮加入我的清单'));
   const names = ts.map((t) => t.name);
   assert.ok(names.includes('add_shopping_item'));
   assert.ok(names.includes('send_bark_notification')); // Bark 常驻
   assert.ok(!names.includes('create_task'));
   assert.ok(!names.includes('add_expense'));
-  assert.ok(!names.includes('update_plan'));
-  assert.ok(!names.includes('get_health_records'));
+  assert.ok(!names.includes('comment_on_post')); // 动态评论工具不进 shopping
+  assert.ok(!names.includes('add_medical_record')); // 病历工具不进 shopping
 });
 
-test('plans 聊天只带 plan + 核心，不带 shopping/health 工具', () => {
+test('plans 聊天识别 plans 领域但只带核心（计划 AI 工具已随信息架构重构移除），不带 shopping/health 工具', () => {
   const ts = toolsForDomains(detectToolDomains('修改我的周计划'));
   const names = ts.map((t) => t.name);
-  assert.ok(names.includes('update_plan'));
+  assert.ok(detectToolDomains('修改我的周计划').includes('plans'), '仍能识别 plans 领域');
+  assert.ok(names.includes('send_bark_notification')); // 核心常驻
   assert.ok(!names.includes('add_shopping_item'));
-  assert.ok(!names.includes('get_health_records'));
+  assert.ok(!names.includes('add_expense'));
+  assert.ok(!names.includes('comment_on_post')); // 动态评论工具不进 plans
 });
 
-test('「提醒我喝水」保留 Bark（常驻），且仍能命中 health', () => {
+test('「提醒我喝水」保留 Bark（常驻），且仍能命中 health（comment_on_record）', () => {
   const ts = toolsForDomains(detectToolDomains('提醒我喝水'));
   const names = ts.map((t) => t.name);
   assert.ok(names.includes('send_bark_notification'));
-  assert.ok(names.includes('add_health_record'));
+  assert.ok(names.includes('comment_on_record')); // health 领域当前注入的评论工具
 });
 
 // ---------------- Cost Guard 计入工具 schema ----------------

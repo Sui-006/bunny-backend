@@ -104,23 +104,7 @@ test('create_task / delete_task：action 分别为 create/delete，删除保留�
   assert.equal(deleteLog.before.title, '临时任务'); // 删除保留原始快照
 });
 
-// ---- 日历薄封装 task：审计 entityType 必须落 'tasks'（前端任务行据此渲染痕迹） ----
-test('update_calendar_event：权限判 calendar，审计落 tasks（前端能渲染痕迹）', async () => {
-  const user = await createUser({
-    email: null, passwordHash: null,
-    state: { tasks: [{ id: 't2', title: '开会', date: '2026-09-19', completed: false, priority: 'med', createdAt: 1, updatedAt: 1 }] },
-  });
-  const { callTool } = buildDomainTools(user.id, 'test-model');
-  const r = JSON.parse(await callTool('update_calendar_event', { id: 't2', date: '2026-09-21', reason: '改期' }));
-  assert.equal(r.code, 'OK');
-
-  const state = await getState(user.id);
-  const log = state.ai.auditLog.find((a) => a.entityId === 't2');
-  assert.ok(log);
-  assert.equal(log.entityType, 'tasks'); // 关键：不是 calendar，任务行能看到痕迹
-  assert.equal(log.aiAction, 'update_calendar_event');
-  assert.equal(log.after.date, '2026-09-21');
-});
+// ---- 日历薄封装 task 的 AI 工具已随信息架构重构移除（现走 REST），此断言不再适用 ----
 
 // ---- AI 无权修改日志：不存在任何写日志工具，且策略硬性拦截 ----
 test('AI 无法通过工具写日志（策略 + 无工具双重保障）', async () => {

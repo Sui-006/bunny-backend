@@ -1760,41 +1760,16 @@ function commentSheet(pid, replyTo) {
     const text = $('#cmtText').value.trim();
     if (!text) { toast('写点什么吧'); return; }
     if (!Array.isArray(p.comments)) p.comments = [];
-    p.comments.push({ id: uid(), author: 'me', text, replyToName: replyName, ts: Date.now() });
+    const myCmt = { id: uid(), author: 'me', text, replyToName: replyName, ts: Date.now() };
+    p.comments.push(myCmt);
     saveDB(); closeSheet();
     renderFeedList();
     updateHomeFeed();
-    // 回复祂的评论 → 祂跟进一句
-    if (replyTo && replyTo.author === 'ai') setTimeout(() => aiFollowUp(p), 900);
+    // 用户评论/回复后 → 真实 AI 跟进（reply_to_comment，不再用前端写死的 mock 文案）
+    triggerAiReply(p.id, myCmt.id);
   });
 }
-/* 你发动态 → 祂主动来评论 */
-function aiAutoComment(pid) {
-  const p = DB.feed.find(x => x.id === pid);
-  if (!p) return;
-  if (!Array.isArray(p.comments)) p.comments = [];
-  p.comments.push({ id: uid(), author: 'ai', text: genAiComment(p), replyToName: null, ts: Date.now() });
-  saveDB();
-  renderFeedList();
-  updateHomeFeed();
-  toast(DB.ai.name + ' 评论了你的动态 ♥');
-}
-function aiFollowUp(p) {
-  if (!Array.isArray(p.comments)) p.comments = [];
-  p.comments.push({ id: uid(), author: 'ai', text: '嗯嗯，收到 ♥ 我就在这里', replyToName: DB.profile.name, ts: Date.now() });
-  saveDB();
-  renderFeedList();
-  updateHomeFeed();
-}
-function genAiComment(p) {
-  const t = p.text;
-  if (/累|忙|工作|加班/.test(t)) return '辛苦啦，忙完记得休息一下 ♥';
-  if (/难过|伤心|不开心|想哭/.test(t)) return '抱抱你，我在呢。想说的时候就跟我说 ♥';
-  if (/开心|高兴|兴奋|太好了/.test(t) || p.mood === '开心' || p.mood === '兴奋' || p.mood === '幸福') return '看到你开心，我也跟着开心起来了 ♥';
-  if (/装修|家|好看|漂亮/.test(t)) return '好期待新家的样子，你慢慢来，我陪着 ♥';
-  const pool = ['这条我偷偷收藏了 ♥', '喜欢看你分享日常，多发点 ♥', '看完心情都变好了', '记下啦，晚上再聊聊'];
-  return pool[Math.floor(Math.random() * pool.length)];
-}
+/* 你发动态 / 回复祂的评论 → 真实后端 AI 工具（comment_on_post / reply_to_comment）触发，见 triggerAiPostComment / triggerAiReply */
 function updateHomeFeed() {
   const hj = $('#homeJournal');
   if (hj && DB.feed[0]) { hj.innerHTML = '<div class="card" style="padding:0 14px">' + momentHtml(DB.feed[0]) + '</div>'; bindFeedEvents(hj); }
@@ -1823,8 +1798,8 @@ function journalComposeSheet() {
     renderFeedList();
     updateHomeFeed();
     toast('发布啦 ♥');
-    // 自动触发后端 AI 评论工具（comment_on_record → 祂的评论）
-    triggerAiComment(post.id);
+    // 自动触发后端 AI 评论工具（comment_on_post → 朋友圈评论）
+    triggerAiPostComment(post.id);
   });
 }
 
@@ -3304,6 +3279,18 @@ function applyCloudToV2(doc) {
       if (!(p.comments || []).some(x => x.author === 'ai' && x.text === c.text)) p.comments.push({ id: c.id, author: 'ai', text: c.text, replyToName: null, ts: c.createdAt || Date.now() });
     });
   });
+  // AI 朋友圈评论/回复（doc.ai.postComments）并入 feed，按 id 去重（可能已因写穿内联进 journal/activities）
+  const postComments = (doc.ai && Array.isArray(doc.ai.postComments)) ? doc.ai.postComments : [];
+  const feedById = {};
+  DB.feed.forEach(p => { if (p && p.id) feedById[p.id] = p; });
+  postComments.forEach(c => {
+    if (!c || !c.postId) return;
+    const p = feedById[c.postId];
+    if (!p) return;
+    if (!Array.isArray(p.comments)) p.comments = [];
+    if (p.comments.some(x => x && x.id === c.id)) return;
+    p.comments.push({ id: c.id, author: 'ai', text: c.text, replyToName: c.replyToName || null, replyToCommentId: c.replyToCommentId || null, ts: c.createdAt || Date.now() });
+  });
   const sts = (doc.ai && Array.isArray(doc.ai.states)) ? doc.ai.states.filter(s => s && (!s.expiresAt || s.expiresAt > Date.now())) : [];
   if (sts.length) { const s = sts[0]; if (s.emotion) DB.ai.state = s.emotion; DB.ai.intensity = Math.max(0, Math.min(5, s.intensity || 0)); if (s.reason) DB.ai.line = s.reason; }
   if (acts.length) DB.ai.acts = acts.slice(0, 2).map(a => ({ ico: '💗', text: (a.text || '').slice(0, 40), time: relTime(a.time || Date.now()) }));
@@ -3547,16 +3534,23 @@ async function loadWeather() {
   } catch (e) { /* 静默，保持占位 */ }
 }
 
-/* —— 朋友圈评论：触发后端 AI 评论工具（comment_on_record） —— */
-async function triggerAiComment(pid) {
+/* —— 朋友圈评论：触发后端 AI 工具（comment_on_post / reply_to_comment） —— */
+async function triggerAiPostComment(postId) {
   try {
-    await syncNow(); // 先把新动态写穿成 journal，否则 comments/consider 会 record_not_found
-    const r = await apiJson('/api/ai/comments/consider', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recordType: 'journal', recordId: pid }) });
+    await syncNow(); // 先把新动态写穿成 journal/activity，否则 posts/consider 会 post_not_found
+    const r = await apiJson('/api/ai/posts/consider', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postId }) });
     if (r && r.commented) {
       await refreshAfterChat();
       toast(DB.ai.name + ' 评论了你的动态 ♥');
     }
   } catch (e) { /* 静默：离线/无 key 时不评论 */ }
+}
+async function triggerAiReply(postId, commentId) {
+  try {
+    await syncNow(); // 先写穿用户刚发的评论，否则 posts/consider 会 comment_not_found
+    const r = await apiJson('/api/ai/posts/consider', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postId, commentId }) });
+    if (r && r.commented) await refreshAfterChat();
+  } catch (e) { /* 静默：离线/无 key 时不回复 */ }
 }
 
 /* ============================================================

@@ -45,10 +45,10 @@ function fetchStub(turns) {
 
 // ---------- 1. 工具总数与核心工具集 ----------
 
-test('工具总数 = 94，核心常驻工具 = 10（数量不得被本次改动增减）', () => {
+test('工具总数 = 74，核心常驻工具 = 10（数量不得被本次改动增减）', () => {
   const { names } = buildDomainTools('x', 'test-model');
-  assert.equal(names.length, 94);
-  assert.equal(new Set(names).size, 94, '无重名工具');
+  assert.equal(names.length, 74);
+  assert.equal(new Set(names).size, 74, '无重名工具');
   assert.equal(CORE_ALWAYS_TOOLS.length, 10);
 });
 
