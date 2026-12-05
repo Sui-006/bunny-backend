@@ -373,7 +373,7 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 }
 .chat-avatar { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0; }
 #chatMsgs { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px 14px 8px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-.msg { display: flex; flex-direction: column; max-width: 82%; animation: msgIn 0.28s var(--ease-out) both; }
+.msg { display: flex; flex-direction: column; max-width: 82%; animation: msgIn 0.28s var(--ease-out) both; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 @keyframes msgIn { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 .msg.in { align-self: flex-start; align-items: flex-start; }
 .msg.out { align-self: flex-end; align-items: flex-end; }
@@ -623,6 +623,16 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 /* 气泡内行内代码 */
 .bubble .ic { font-family: ui-monospace, monospace; font-size: 0.88em; background: rgba(120,90,100,0.1); border-radius: 6px; padding: 1px 5px; }
 .bubble.out .ic { background: rgba(255,255,255,0.22); }
+/* 消息上的可见「⋯」按钮（复制/引用/删除，不依赖长按） */
+.m-more { border: none; background: none; color: var(--text-faint); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 2px 5px; margin-left: 6px; border-radius: 6px; opacity: 0.75; }
+.m-more:active { opacity: 1; color: var(--accent-2); }
+/* 代码块 + 复制代码按钮（自动触发） */
+.codeblock { position: relative; margin: 6px 0; }
+.codeblock pre { margin: 0; padding: 24px 12px 12px; background: rgba(20,20,26,0.06); border: 1px solid var(--glass-border); border-radius: 10px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; line-height: 1.55; white-space: pre; }
+.codeblock code { font-family: inherit; white-space: pre; }
+.bubble.out .codeblock pre { background: rgba(0,0,0,0.18); border-color: rgba(255,255,255,0.25); }
+.codeblock .code-copy { position: absolute; top: 5px; right: 5px; border: 1px solid var(--glass-border); background: var(--card); color: var(--text-soft); border-radius: 7px; font-size: 0.7rem; padding: 2px 8px; cursor: pointer; }
+.bubble.out .codeblock .code-copy { background: rgba(255,255,255,0.2); color: #fff; border-color: rgba(255,255,255,0.3); }
 
 /* ============ 习惯详情页 ============ */
 .habit-ico { width: 40px; height: 40px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0; border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 var(--spec); }
@@ -751,12 +761,29 @@ const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 /* 聊天气泡的轻量格式：**粗体** *斜体* ~~删除线~~ `代码`（先转义再替换，安全） */
 function fmtText(s) {
-  return esc(s)
+  // 围栏代码块（```...```）先抽离成占位符，避免其内部的 * ` 等被后面的 markdown 规则误伤
+  const blocks = [];
+  const body = esc(s).replace(/```([\w+-]*)\n?([\s\S]*?)```/g, (m, lang, code) => {
+    blocks.push(code);
+    return '\u0000CODE' + (blocks.length - 1) + '\u0000';
+  });
+  const rendered = body
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/\*([^*\n]+)\*/g, '<i>$1</i>')
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
     .replace(/`([^`\n]+)`/g, '<code class="ic">$1</code>');
+  return rendered.replace(/\u0000CODE(\d+)\u0000/g, (m, i) =>
+    '<div class="codeblock"><button class="code-copy" type="button">复制代码</button><pre><code>' + blocks[+i] + '</code></pre></div>');
 }
+// 「复制代码」按钮：全局事件委托（消息动态渲染，绑定一次即可）
+document.addEventListener('click', (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest('.code-copy') : null;
+  if (!btn) return;
+  const wrap = btn.closest('.codeblock');
+  const code = wrap && wrap.querySelector('code');
+  if (!code || !navigator.clipboard) return;
+  navigator.clipboard.writeText(code.textContent).then(() => toast('代码已复制'), () => toast('复制失败'));
+});
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
 function dstr(d) { return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
 function todayStr() { return dstr(new Date()); }
@@ -1558,7 +1585,7 @@ function msgNode(m, animate) {
   el.className = 'msg ' + m.who;
   const name = m.who === 'in' ? DB.ai.name : DB.profile.name;
   const attachs = (m.attachments || []).map(a => attachHtml(a)).join('');
-  el.innerHTML = '<div class="m-meta">' + esc(name) + ' · ' + new Date(m.ts).toTimeString().slice(0, 5) + '</div>'
+  el.innerHTML = '<div class="m-meta">' + esc(name) + ' · ' + new Date(m.ts).toTimeString().slice(0, 5) + '<button class="m-more" type="button">⋯</button></div>'
     + '<div class="bubble ' + m.who + '">' + (m.quote ? '<span class="bq">' + esc(m.quote) + '</span>' : '') + attachs + fmtText(m.text) + '</div>';
   if (!animate) el.style.animation = 'none';
   bindMsgActions(el, m);
@@ -1567,10 +1594,25 @@ function msgNode(m, animate) {
 /* 长按消息 → 复制 / 引用 / 删除（参考旧版长按菜单） */
 function bindMsgActions(el, m) {
   let timer = null;
-  el.addEventListener('touchstart', () => { timer = setTimeout(() => msgActionSheet(m), 550); });
-  el.addEventListener('touchend', () => clearTimeout(timer));
-  el.addEventListener('touchmove', () => clearTimeout(timer));
+  let sx = 0, sy = 0;
+  const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  el.addEventListener('touchstart', (e) => {
+    const t = e.touches && e.touches[0]; if (!t) return;
+    sx = t.clientX; sy = t.clientY;
+    clear();
+    timer = setTimeout(() => { timer = null; msgActionSheet(m); }, 500);
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    const t = e.touches && e.touches[0]; if (!t) return;
+    // 容忍轻微手指位移（否则稍一动就取消，长按菜单永远弹不出）
+    if (Math.abs(t.clientX - sx) > 12 || Math.abs(t.clientY - sy) > 12) clear();
+  }, { passive: true });
+  el.addEventListener('touchend', clear);
+  el.addEventListener('touchcancel', clear);
   el.addEventListener('contextmenu', (e) => { e.preventDefault(); msgActionSheet(m); });
+  // 可见「⋯」按钮：点开即复制/引用/删除，不依赖长按
+  const more = el.querySelector('.m-more');
+  if (more) more.addEventListener('click', (e) => { e.stopPropagation(); msgActionSheet(m); });
 }
 function msgActionSheet(m) {
   openSheet('<div class="sheet-title">消息</div>'
