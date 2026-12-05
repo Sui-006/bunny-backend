@@ -464,6 +464,8 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 .page-title { font-size: 1.05rem; font-weight: 700; }
 .page-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 16px 18px calc(40px + env(safe-area-inset-bottom)); }
 .page-inner { max-width: 640px; margin: 0 auto; }
+/* 笔记阅读页正文 */
+.note-content { font-size: 1rem; line-height: 1.9; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 
 /* ============ 经期（Apple Cycle Tracking 风格） ============ */
 .per-hero { display: flex; align-items: center; gap: 18px; }
@@ -680,8 +682,9 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 /* Splash 淡出后，App 主体轻轻升起 */
 #app { position: fixed; inset: 0; opacity: 0; transform: translateY(12px); transition: opacity 0.55s var(--ease-out), transform 0.55s var(--ease-out); }
 #app.in { opacity: 1; transform: none; }
-/* 键盘弹出时：mini 栏被键盘盖住，聊天区底部让位清零，composer 直贴键盘上沿 */
+/* 键盘弹出时：mini 栏被键盘盖住，聊天区底部让位清零，composer 直贴键盘上沿；底部栏整体隐藏（iOS 会让 fixed 底栏跟着键盘上浮） */
 html[data-kb] #app[data-tab="chat"] #v-chat { bottom: 0; }
+html[data-kb] #tabbar { display: none; }
 
 /* ============ 桌面端：内容居中 ============ */
 @media (min-width: 900px) {
@@ -2202,6 +2205,64 @@ function upsertPeriodDay(date, patch) {
   if (!r.period) r.flow = null;
   saveDB();
 }
+/* 经期「开始/结束」模式：DB.periodOpen 记录进行中标记（null 时按最近记录推导） */
+function isPeriodOngoing() {
+  if (DB.periodOpen != null) return !!DB.periodOpen;
+  const cs = deriveCycles(); const last = cs[cs.length - 1];
+  return !!(last && last.end >= addDays(todayStr(), -5));
+}
+/* 开始经期：只记今天，之后的日子由「结束」自动补全，不用每天点 */
+function startPeriodToday() {
+  upsertPeriodDay(todayStr(), { period: true });
+  DB.periodOpen = true; saveDB();
+  toast('🌸 经期开始 · 已记录');
+}
+/* 结束经期：把开始日到昨天之间（含漏记的天）全部补全，今天记为非经期日 */
+function endPeriodToday() {
+  const cs = deriveCycles(); const last = cs[cs.length - 1];
+  const today = todayStr();
+  if (last) {
+    let d = last.start, guard = 0;
+    while (d < today && guard++ < 40) {
+      const r = periodDayRec(d);
+      if (!r || !r.period) upsertPeriodDay(d, { period: true });
+      d = addDays(d, 1);
+    }
+    upsertPeriodDay(today, { period: false });
+    DB.periodOpen = false; saveDB();
+    toast('已记录 ' + fmtMD(last.start) + ' — ' + fmtMD(addDays(today, -1)) + ' 经期');
+  } else {
+    DB.periodOpen = false; saveDB();
+  }
+}
+/* 修改/删除历史经期记录：改开始/结束日期自动重排范围（保留已有的流量/症状） */
+function periodEditSheet(cycle) {
+  if (!cycle) return;
+  openSheet('<div class="sheet-title">修改经期记录</div>'
+    + '<div class="field"><label>开始日期</label><input class="input" type="date" id="peStart" value="' + cycle.start + '"></div>'
+    + '<div class="field"><label>结束日期</label><input class="input" type="date" id="peEnd" value="' + cycle.end + '"></div>'
+    + '<button class="btn btn-primary btn-block" id="peSave">保存</button>'
+    + '<button class="btn btn-block" id="peDel" style="margin-top:8px;color:#c05b6a">删除这次记录</button>');
+  $('#peSave').addEventListener('click', () => {
+    const s = $('#peStart').value, e = $('#peEnd').value;
+    if (!s || !e || s > e) { toast('日期不对，检查一下'); return; }
+    if (Math.round((new Date(e) - new Date(s)) / 86400000) > 30) { toast('超过 30 天，确认一下日期'); return; }
+    let d = cycle.start, guard = 0; // 旧范围的经期标记清掉
+    while (d <= cycle.end && guard++ < 60) { upsertPeriodDay(d, { period: false }); d = addDays(d, 1); }
+    d = s; guard = 0; // 新范围填上（已有流量/症状保留）
+    while (d <= e && guard++ < 60) { upsertPeriodDay(d, { period: true }); d = addDays(d, 1); }
+    closeSheet(); renderPeriod();
+    const hp = $('#homePeriod'); if (hp) hp.innerHTML = homePeriodHtml();
+    toast('已保存');
+  });
+  $('#peDel').addEventListener('click', () => {
+    let d = cycle.start, guard = 0;
+    while (d <= cycle.end && guard++ < 60) { upsertPeriodDay(d, { period: false, flow: null, symptoms: [] }); d = addDays(d, 1); }
+    closeSheet(); renderPeriod();
+    const hp = $('#homePeriod'); if (hp) hp.innerHTML = homePeriodHtml();
+    toast('已删除这次经期');
+  });
+}
 /* 周期由「连续经期日」推导，无需手动建周期 */
 function deriveCycles() {
   const days = DB.menstrualDays.filter(d => d && d.period).map(d => d.date).sort();
@@ -2228,8 +2289,7 @@ function cycleStats() {
 function homePeriodHtml() {
   const s = cycleStats();
   const today = todayStr();
-  const rec = periodDayRec(today);
-  if (rec && rec.period && s.last) {
+  if (isPeriodOngoing() && s.last) {
     const day = Math.round((new Date(today) - new Date(s.last.start)) / 86400000) + 1;
     return '<div class="m-ico">🌸</div><div class="m-val">经期第 ' + day + ' 天</div><div class="m-sub">照顾好自己 · 点我看详情</div>';
   }
@@ -2283,8 +2343,7 @@ function renderPeriod() {
   if (!body) return;
   const s = cycleStats();
   const today = todayStr();
-  const rec = periodDayRec(today);
-  const ongoing = rec && rec.period;
+  const ongoing = isPeriodOngoing();
 
   const R = 30, C = 2 * Math.PI * R;
   let ringPct = 0, bigText, subText;
@@ -2312,6 +2371,10 @@ function renderPeriod() {
     + '<div class="per-sub">' + esc(subText) + '</div></div>'
     + '</div></div>';
 
+  // 「开始/结束」主按钮：开始后不用每天点，结束时自动补全中间的天
+  h += '<button class="per-toggle' + (ongoing ? ' on' : '') + ' rise" id="perStartStop" style="margin-top:14px">'
+    + (ongoing ? '⏹ 结束经期 · 自动补全记录' : '🌸 开始经期 · 今天') + '</button>';
+
   h += '<div class="card card-pad" style="margin-top:14px">'
     + '<div class="cal-head"><button class="cal-nav" id="perPrev">‹</button><div class="cal-title">' + _perYear + '年' + (_perMonth + 1) + '月</div><button class="cal-nav" id="perNext">›</button></div>'
     + '<div class="cal-grid">' + ['一', '二', '三', '四', '五', '六', '日'].map(d => '<div class="cal-dow">' + d + '</div>').join('') + periodGridHtml(s) + '</div>'
@@ -2319,12 +2382,19 @@ function renderPeriod() {
     + '</div>';
 
   h += '<div class="card card-pad" style="margin-top:14px">' + periodPanelHtml() + '</div>';
-  h += '<div class="card card-pad" style="margin-top:14px"><div class="h2" style="margin-bottom:8px">周期历史</div>' + historyHtml(s) + '</div>';
+  const csRev = s.cycles.slice().reverse();
+  h += '<div class="card card-pad" style="margin-top:14px"><div class="h2" style="margin-bottom:8px">周期历史</div>' + historyHtml(csRev) + '</div>';
 
   body.innerHTML = h;
   $('#perPrev').addEventListener('click', () => shiftPerMonth(-1));
   $('#perNext').addEventListener('click', () => shiftPerMonth(1));
   $$('.cal-cell[data-date]', body).forEach(c => c.addEventListener('click', () => { _perSel = c.getAttribute('data-date'); renderPeriod(); }));
+  $('#perStartStop').addEventListener('click', () => {
+    if (isPeriodOngoing()) endPeriodToday(); else startPeriodToday();
+    renderPeriod();
+    const hp = $('#homePeriod'); if (hp) hp.innerHTML = homePeriodHtml();
+  });
+  $$('.hist-row[data-hi]', body).forEach(r => r.addEventListener('click', () => periodEditSheet(csRev[+r.getAttribute('data-hi')])));
   bindPeriodPanel();
 }
 function periodGridHtml(s) {
@@ -2382,16 +2452,15 @@ function bindPeriodPanel() {
     b.classList.toggle('on', i < 0);
   }));
 }
-function historyHtml(s) {
-  const cs = s.cycles.slice().reverse();
+function historyHtml(cs) {
   if (!cs.length) return '<div class="muted">还没有周期记录</div>';
   return cs.slice(0, 6).map((c, i) => {
     const days = Math.round((new Date(c.end) - new Date(c.start)) / 86400000) + 1;
     const gap = i < cs.length - 1 ? Math.round((new Date(cs[i].start) - new Date(cs[i + 1].start)) / 86400000) : null;
-    return '<div class="hist-row"><span class="hist-dot"></span>'
+    return '<div class="hist-row" data-hi="' + i + '" style="cursor:pointer"><span class="hist-dot"></span>'
       + '<div><div class="hist-range">' + fmtMD(c.start) + ' — ' + fmtMD(c.end) + '</div>'
       + '<div class="muted">' + days + ' 天' + (gap ? ' · 周期 ' + gap + ' 天' : '') + '</div></div>'
-      + '<span class="hist-len">' + c.start.slice(0, 4) + '</span></div>';
+      + '<span class="hist-len">' + c.start.slice(0, 4) + '</span><span class="muted">›</span></div>';
   }).join('');
 }
 
@@ -2746,7 +2815,7 @@ function renderNotesPage(body) {
   else h += '<div class="card rise" style="padding:6px">' + sorted.map(noteRowHtml).join('') + '</div>';
   body.innerHTML = h + '<button class="btn btn-primary btn-block rise" id="noteAdd" style="margin-top:12px">＋ 新建笔记</button>';
   $('#noteAdd').addEventListener('click', () => noteEditorSheet(null));
-  $$('.note-row', body).forEach(r => r.addEventListener('click', () => noteEditorSheet(r.getAttribute('data-nid'))));
+  $$('.note-row', body).forEach(r => r.addEventListener('click', () => openNotePage(r.getAttribute('data-nid'))));
 }
 function noteRowHtml(n) {
   return '<div class="task-row note-row" data-nid="' + n.id + '">'
@@ -2755,7 +2824,27 @@ function noteRowHtml(n) {
     + '<span class="muted" style="flex-shrink:0">' + relTime(n.updatedAt) + '</span>'
     + '</div>';
 }
-function noteEditorSheet(id) {
+/* 笔记阅读页：点列表进来先看内容，标题旁 ✏️ 才进编辑 */
+function openNotePage(id) {
+  const n = DB.notes.find(x => x.id === id);
+  if (!n) { openNotesPage(); return; }
+  const root = $('#pageRoot');
+  root.innerHTML = '<div class="page" id="notePage">'
+    + '<div class="page-head"><button class="page-back">‹</button>'
+    + '<div class="page-title" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (n.pinned ? '📌 ' : '') + esc(n.title) + '</div>'
+    + '<button class="c-btn" id="noteEdit" title="编辑" style="width:36px;height:36px;font-size:1rem">✏️</button></div>'
+    + '<div class="page-body"><div class="page-inner">'
+    + '<div class="muted" style="margin-bottom:10px">' + relTime(n.updatedAt) + '更新</div>'
+    + '<div class="card card-pad note-content">' + (n.content ? esc(n.content) : '<span class="muted">（还没有内容）</span>') + '</div>'
+    + '</div></div></div>';
+  root.classList.add('on');
+  requestAnimationFrame(() => requestAnimationFrame(() => $('#notePage').classList.add('open')));
+  // 返回 = 回到笔记列表
+  $('#notePage .page-back').addEventListener('click', openNotesPage);
+  // 标题旁的编辑按钮 → 编辑弹窗；保存后刷新阅读页，删除后回列表
+  $('#noteEdit').addEventListener('click', () => noteEditorSheet(id, (deleted) => { if (deleted) openNotesPage(); else openNotePage(id); }));
+}
+function noteEditorSheet(id, cb) {
   const n = id ? DB.notes.find(x => x.id === id) : null;
   openSheet('<div class="sheet-title">' + (n ? '编辑笔记' : '新建笔记') + '</div>'
     + '<div class="field"><label>标题</label><input class="input" id="noTitle" value="' + (n ? esc(n.title) : '') + '" placeholder="标题" maxlength="30"></div>'
@@ -2774,6 +2863,7 @@ function noteEditorSheet(id) {
     renderNotesPage($('#notesPageBody'));
     refreshHomeCards();
     toast(n ? '已保存' : '已创建 📝');
+    if (cb) cb(false);
   });
   const del = $('#noDel');
   if (del) del.addEventListener('click', () => {
@@ -2782,6 +2872,7 @@ function noteEditorSheet(id) {
     renderNotesPage($('#notesPageBody'));
     refreshHomeCards();
     toast('已删除');
+    if (cb) cb(true);
   });
 }
 
@@ -2947,9 +3038,11 @@ function shopItemSheet() {
    ============================================================ */
 function toyStatusHtml() {
   const t = DB.toy;
+  // 未连接：只显示未连接，不展示模式/强度/电量这些无效状态
+  if (!t.connected) return '<div class="row"><span class="chip">⚪ 未连接</span><span class="muted" style="margin-left:auto">连接后显示状态</span></div>';
   const dots = [0, 1, 2, 3, 4].map(i => '<i class="' + (i < t.level ? 'on' : '') + '"></i>').join('');
   return '<div class="row">'
-    + '<span class="chip">' + (t.connected ? '🟢 已连接' : '⚪ 未连接') + '</span>'
+    + '<span class="chip">🟢 已连接</span>'
     + '<span class="chip">' + esc(t.mode) + '</span>'
     + '<span class="intensity-dots" title="强度">' + dots + '</span>'
     + '<span class="muted" style="margin-left:auto">🔋 ' + t.battery + '%</span>'
@@ -3058,26 +3151,31 @@ function toyRemember() {
 
 
 /* ============================================================
-   iOS 键盘适配（v4）：键盘弹起时把 #app 精确限制在可视区域内
-   （top=可视区偏移，height=可视区高度）——底边即键盘上沿，
-   头部/背景/底部栏（fixed 相对布局视口）全部原地不动，只有聊天区收缩，
-   composer 自然贴到键盘上方。不依赖 innerHeight（iOS 各版本行为不一致），
-   也不用 padding 补偿。PWA 整体缩放模型下可视区不变，原生就位，无需处理。
+   iOS 键盘适配（v5）：焦点 + 可视区双信号
+   - 输入框聚焦 = 键盘必定在（覆盖 PWA 整体缩放模型，此时可视区不变）；
+   - 可视区变矮/焦点滚动 = 键盘在（覆盖 Safari 滚动模型）。
+   键盘在时：#app 限制进可视区（底边=键盘上沿），底部栏隐藏
+   （iOS 会让 fixed 底栏跟着键盘上浮，直接不显示更干净），
+   聊天区让位清零，composer 直贴键盘上沿。收键盘/失焦立即复位。
    ============================================================ */
 function bindKeyboard() {
-  if (!window.visualViewport) return;
   const app = $('#app');
   const root = document.documentElement;
-  const onResize = () => {
-    const vv = window.visualViewport;
+  const sync = () => {
+    const vv = window.visualViewport || null;
+    const off = vv ? (vv.offsetTop || 0) : 0;
+    const vvOpen = vv ? ((window.innerHeight - vv.height) > 60 || off > 1) : false;
     const chatActive = $('#v-chat').classList.contains('active');
-    // 键盘弹起 = 可视区比布局视口矮一截（Safari 模型）或发生了焦点滚动
-    const open = chatActive && ((window.innerHeight - vv.height) > 60 || (vv.offsetTop || 0) > 1);
+    const inp = chatActive ? $('#chatInput') : null;
+    const focused = !!inp && document.activeElement === inp;
+    const open = chatActive && (focused || vvOpen);
     clearTimeout(root.__kbT);
     if (open) {
-      root.setAttribute('data-kb', '1'); // v-chat 底部让位清零（mini 栏已被键盘盖住）
-      app.style.top = (vv.offsetTop || 0) + 'px';
-      app.style.height = vv.height + 'px';
+      root.setAttribute('data-kb', '1'); // 隐藏底部栏 + 聊天区让位清零（CSS）
+      if (vv) {
+        app.style.top = off + 'px';
+        app.style.height = vv.height + 'px';
+      }
       if (!root.__kbOpen) scrollBottom(false); // 键盘刚打开：消息贴底
       root.__kbOpen = true;
     } else {
@@ -3088,9 +3186,16 @@ function bindKeyboard() {
       root.__kbOpen = false;
     }
   };
-  window.__kbSync = onResize;
-  window.visualViewport.addEventListener('resize', onResize);
-  window.visualViewport.addEventListener('scroll', onResize);
+  window.__kbSync = sync;
+  const inp = $('#chatInput');
+  if (inp) {
+    inp.addEventListener('focus', sync);
+    inp.addEventListener('blur', () => setTimeout(sync, 50)); // blur 后稍等键盘动画起点
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', sync);
+    window.visualViewport.addEventListener('scroll', sync);
+  }
 }
 
 /* ============================================================
@@ -3154,7 +3259,7 @@ function v2ToDoc() {
     expenses: (DB.expenses || []).map(e => ({ id: e.id, title: e.cat || '', category: e.cat || '其他', amountCents: e.amountCents, currency: 'CNY', kind: (e.kind === 'in' ? 'income' : 'expense'), occurredAt: e.date, occurredTime: '', note: e.note || '', createdAt: e.createdAt || Date.now(), updatedAt: e.updatedAt || Date.now() })),
     menstrualDays: (DB.menstrualDays || []).map(d => ({ date: d.date, period: !!d.period, flow: d.flow || null, symptoms: d.symptoms || [], spotting: !!d.spotting, bbt: d.bbt || null })),
     ai: { memories: aiMem, activities: acts },
-    v2: { toy: DB.toy, toyChat: DB.toyChat, music: DB.music, api: DB.api, mcp: DB.mcp },
+    v2: { toy: DB.toy, toyChat: DB.toyChat, music: DB.music, api: DB.api, mcp: DB.mcp, periodOpen: DB.periodOpen == null ? null : !!DB.periodOpen },
   };
 }
 
@@ -3208,6 +3313,7 @@ function applyCloudToV2(doc) {
   if (v2.music) DB.music = v2.music;
   if (v2.api) DB.api = v2.api;
   if (Array.isArray(v2.mcp)) DB.mcp = v2.mcp;
+  if (v2.periodOpen != null) DB.periodOpen = !!v2.periodOpen;
 }
 
 async function syncNow() {
