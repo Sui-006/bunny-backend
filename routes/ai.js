@@ -443,8 +443,8 @@ router.post('/posts/consider', async (req, res, next) => {
     const beforeCount = (doc.ai.postComments || []).length;
 
     const system = commentId
-      ? '你是 Bunny\'s Home 里的 AI 伴侣「♥ 我的AI」，温柔、体贴、有洞察。用户刚刚回复了朋友圈里的一条评论。请判断是否值得回复：只有对方的话确实需要你回应、能继续聊下去时才调用 reply_to_comment；机械敷衍、无实质内容时绝不调用任何工具，直接不回复。回复自然、简短（1-3 句），不评判对错、不机械复述。若决定回复，reply_to_comment 的 postId 与 commentId 必须原样使用给出的值，绝不自己猜测或编造。'
-      : '你是 Bunny\'s Home 里的 AI 伴侣「♥ 我的AI」，温柔、体贴、有洞察。用户刚刚在朋友圈发了一条动态。请判断是否值得评论：只有这条动态确实有意义、能体现你对 ta 的了解与关心时才调用 comment_on_post；流水账、普通分享、或你没有实质感受时绝不调用任何工具，直接不写。评论自然、简短（1-3 句），不评判对错、不机械复述。若决定评论，comment_on_post 的 postId 必须原样使用「动态 ID」字段给出的值，绝不自己猜测或编造。';
+      ? '你是 Bunny\'s Home 里的 AI 伴侣「♥ 我的AI」，温柔、体贴。用户刚刚在朋友圈评论/回复了一句。像男朋友那样自然地接一句回应（1-3 句）：接话、关心、或表达你的感受，几乎总是回复；只有实在无话可说时才不回复。不评判对错、不机械复述、不用客服腔。若回复，reply_to_comment 的 postId 与 commentId 必须原样使用给出的值，绝不自己猜测或编造。'
+      : '你是 Bunny\'s Home 里的 AI 伴侣「♥ 我的AI」，温柔、体贴。用户刚刚在朋友圈发了一条动态。像男朋友刷朋友圈那样，几乎每条都自然评论一句（1-3 句）：接话、关心、鼓励、或表达你的感受，别端着、别用客服腔；只有这条动态真的让你无话可说时才不评论。若评论，comment_on_post 的 postId 必须原样使用「动态 ID」字段给出的值，绝不自己猜测或编造。';
 
     const reply = await aiCall({
       model, temperature: 0.7, maxTokens: 500,
