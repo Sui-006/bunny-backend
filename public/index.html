@@ -780,36 +780,41 @@ function fmtText(s) {
   return rendered.replace(/\u0000CODE(\d+)\u0000/g, (m, i) =>
     '<div class="codeblock"><button class="code-copy" type="button">复制代码</button><pre><code>' + blocks[+i] + '</code></pre></div>');
 }
-// 兼容复制：优先 clipboard API（用户设备已验证可用），失败/不可用再回退 textarea+execCommand。
+// 复制文本（iOS/安卓/桌面通用）。关键：iOS 上 navigator.clipboard.writeText 是异步的，
+// 若把 execCommand 放在它的 .then 失败回退里，跑到时用户手势早已结束，execCommand 必失败。
+// 所以先在当前点击手势内「同步」跑 execCommand，失败再回退 clipboard API。
 function copyText(text) {
   const t = String(text == null ? '' : text);
+  if (trySyncCopy(t)) return Promise.resolve(true);
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    return navigator.clipboard.writeText(t).then(() => true, () => legacyCopy(t));
+    return navigator.clipboard.writeText(t).then(() => true, () => Promise.reject(new Error('无法复制')));
   }
-  return legacyCopy(t);
+  return Promise.reject(new Error('无法复制'));
 }
-function legacyCopy(text) {
+function trySyncCopy(text) {
+  let ta = null;
   try {
-    const ta = document.createElement('textarea');
+    ta = document.createElement('textarea');
     ta.value = text;
     ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
     ta.style.top = '0';
-    ta.style.left = '0';
+    ta.style.left = '-9999px';
     ta.style.width = '2px';
     ta.style.height = '2px';
     ta.style.opacity = '0.01';
     ta.style.border = 'none';
     ta.style.padding = '0';
     document.body.appendChild(ta);
-    ta.focus({ preventScroll: true });
+    ta.focus();
     ta.select();
-    try { ta.setSelectionRange(0, text.length); } catch (e) { /* 忽略 */ }
+    try { ta.setSelectionRange(0, ta.value.length); } catch (e) { /* 忽略 */ }
     const ok = document.execCommand('copy');
-    document.body.removeChild(ta);
-    return ok ? Promise.resolve(true) : Promise.reject(new Error('无法复制'));
+    return ok === true;
   } catch (e) {
-    return Promise.reject(new Error('无法复制'));
+    return false;
+  } finally {
+    if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
   }
 }
 // 「复制代码」按钮：全局事件委托（消息动态渲染，绑定一次即可）
