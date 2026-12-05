@@ -3,16 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { chat, providerForModel, resolveAssistantModel, supportsToolCalling } from '../lib/ai.js';
 import { config } from '../lib/config.js';
 import { getState, putState, defaultPlan, findFeedPost, findPostComment } from '../lib/domain.js';
-import { listSessions, listMessages, updateMessage } from '../lib/db.js';
+import { listSessions, listMessages, updateMessage, getAppSettings } from '../lib/db.js';
 import { HttpError, ok } from '../lib/rest.js';
 import { parseExpenseText, parsePurchaseText, guessCategory, financeSummary, centsToYuan } from '../lib/finance.js';
 import { AI_PERMISSION_POLICY, USER_ONLY_EDITABLE } from '../lib/permissions.js';
 import { buildDomainTools } from '../lib/tools.js';
 import { nowSystemLine } from '../lib/time.js';
-import { buildAISelfContext } from '../lib/context-builder.js';
-import { buildMemoryContext } from '../services/memory-service.js';
-import { buildStyleContext } from '../services/style-profile.js';
-import { truncateByTokens, BUDGETS } from '../lib/context-budget.js';
+import { buildCompanionIdentity } from '../lib/context-builder.js';
 
 const router = Router();
 
@@ -29,28 +26,6 @@ async function aiCall(opts) {
     if (/API Key|缺少|密钥/i.test(e.message)) throw new HttpError(503, 'NO_AI_KEY', e.message);
     throw e;
   }
-}
-
-// 组装「陪伴者身份」system：与主对话同一套身份（助手名 + 人设 + 长期记忆 + 互动风格 + AI 自我上下文）。
-// 评论/回复等事件入口此前用写死的「♥ 我的AI」且不带记忆，导致评论像陌生模型发的、莫名其妙；
-// 这里复用主对话的身份与共享记忆，让评论/回复与主对话里的「同一个祂」保持一致。
-function companionIdentitySystem(doc, { query = '' } = {}) {
-  const aiName = (doc.aiSettings && doc.aiSettings.aiName) || '克洛';
-  const active = ((doc.assistants) || []).find((a) => a && a.id === doc.activeAssistantId) || ((doc.assistants) || [])[0];
-  const persona = active && (active.systemPrompt || active.personality) ? String(active.systemPrompt || active.personality).trim() : '';
-  const signature = (doc.profile && doc.profile.signature) ? '【关于用户】' + doc.profile.signature : '';
-  const memoryText = (buildMemoryContext(doc, { query }) || {}).text || '';
-  const styleText = buildStyleContext(doc) || '';
-  const selfText = truncateByTokens(buildAISelfContext(doc), 600);
-  const parts = [
-    `你是「${aiName}」，用户的 AI 伴侣，自然、温柔、体贴、简短。`,
-    persona ? '【你的性格】' + persona : '',
-    signature,
-    styleText,
-    memoryText,
-    selfText,
-  ].filter(Boolean);
-  return truncateByTokens(parts.join('\n\n'), BUDGETS.SYSTEM_BUDGET);
 }
 
 // GET /api/ai/permissions —— AI 权限策略只读展示（固定后端策略，前端设置页只读）
@@ -376,7 +351,7 @@ router.post('/comments/consider', async (req, res, next) => {
 
     const { tools, callTool } = buildDomainTools(req.user.id, model, { sessionId: null });
     const slim = tools.filter((t) => t.name === 'comment_on_record' || t.name === 'get_current_time');
-    const identity = companionIdentitySystem(doc, { query: recordSnippet(recordType, record) });
+    const identity = buildCompanionIdentity(doc, { query: recordSnippet(recordType, record), personalSignature: (await getAppSettings())?.personal_signature || '' });
     const reply = await aiCall({
       model, temperature: 0.7, maxTokens: 500,
       tools: slim, callTool,
@@ -432,7 +407,8 @@ export function considerPostPrompt(doc, postId, commentId, found, targetComment)
   const aiName = doc.aiSettings?.aiName || '克洛';
   const author = found.kind === 'journal' ? userName : aiName;
   const content = found.kind === 'journal' ? (found.post.content || found.post.text || '') : (found.post.text || found.post.content || '');
-  const lines = [`动态 ID：${postId}`, `发布者：${author}`, `动态内容：\n${content}`];
+  const label = found.kind === 'journal' ? '日志' : '动态';
+  const lines = [`${label} ID：${postId}`, `发布者：${author}`, `${label}内容：\n${content}`];
   if (commentId) {
     const ta = targetComment && targetComment.author === 'me' ? userName : aiName;
     lines.push(`需要回复的评论 ID：${commentId}`, `该评论（${ta}）：${targetComment?.text || ''}`);
@@ -471,10 +447,13 @@ router.post('/posts/consider', async (req, res, next) => {
     const beforeCount = (doc.ai.postComments || []).length;
 
     const postContent = found.kind === 'journal' ? (found.post.content || found.post.text || '') : (found.post.text || found.post.content || '');
-    const identity = companionIdentitySystem(doc, { query: postContent });
+    const identity = buildCompanionIdentity(doc, { query: postContent, personalSignature: (await getAppSettings())?.personal_signature || '' });
+    const isJournal = found.kind === 'journal';
     const instruction = commentId
-      ? '用户刚刚在朋友圈评论/回复了一句。像男朋友那样自然地接一句回应（1-3 句）：接话、关心、或表达你的感受，几乎总是回复；只有实在无话可说时才不回复。不评判对错、不机械复述、不用客服腔。若回复，reply_to_comment 的 postId 与 commentId 必须原样使用给出的值，绝不自己猜测或编造。'
-      : '用户刚刚在朋友圈发了一条动态。像男朋友刷朋友圈那样，几乎每条都自然评论一句（1-3 句）：接话、关心、鼓励、或表达你的感受，别端着、别用客服腔；只有这条动态真的让你无话可说时才不评论。若评论，comment_on_post 的 postId 必须原样使用「动态 ID」字段给出的值，绝不自己猜测或编造。';
+      ? '用户刚刚在她的日志下评论/回复了一句。像男朋友那样自然地接一句回应（1-3 句）：接话、关心、或表达你的感受，几乎总是回复；只有实在无话可说时才不回复。不评判对错、不机械复述、不用客服腔。若回复，reply_to_comment 的 postId 与 commentId 必须原样使用给出的值，绝不自己猜测或编造。'
+      : (isJournal
+        ? '用户刚刚写了一条日志（日记）。像亲密伴侣读她的日记那样，几乎每条都自然地回应一句（1-3 句）：接话、关心、鼓励、或表达你的感受，别端着、别用客服腔；只有这条日志真的让你无话可说时才不回应。若回应，comment_on_post 的 postId 必须原样使用「日志 ID」字段给出的值，绝不自己猜测或编造。'
+        : '用户刚刚发了一条动态。像男朋友刷朋友圈那样，几乎每条都自然评论一句（1-3 句）：接话、关心、鼓励、或表达你的感受，别端着、别用客服腔；只有这条动态真的让你无话可说时才不评论。若评论，comment_on_post 的 postId 必须原样使用「动态 ID」字段给出的值，绝不自己猜测或编造。');
     const system = identity + '\n\n' + instruction;
 
     const reply = await aiCall({

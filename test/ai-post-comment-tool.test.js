@@ -184,16 +184,22 @@ test('postCommentSucceeded：只有 comment_on_post/reply_to_comment 返回 CREA
   assert.equal(postCommentSucceeded(undefined), false);
 });
 
-test('considerPostPrompt：注入真实 postId / commentId 与动态/评论内容', () => {
+test('considerPostPrompt：注入真实 postId / commentId 与日志/动态/评论内容', () => {
   const doc = defaultState();
   doc.profile.name = '岁岁';
   doc.aiSettings.aiName = '克洛';
+  // 用户的动态 = 日志（doc.journal），应标注为「日志」
   const found = { kind: 'journal', post: { id: 'p1', content: '今天散步。' } };
   const msg = considerPostPrompt(doc, 'p1', '', found, null);
-  assert.ok(msg.includes('动态 ID：p1'));
+  assert.ok(msg.includes('日志 ID：p1'));
   assert.ok(msg.includes('今天散步。'));
   assert.ok(msg.includes('发布者：岁岁'));
   const msg2 = considerPostPrompt(doc, 'p1', 'c9', found, { id: 'c9', author: 'me', text: '走了很久' });
   assert.ok(msg2.includes('需要回复的评论 ID：c9'));
   assert.ok(msg2.includes('走了很久'));
+  // AI 自己的动态（doc.ai.activities）仍标注为「动态」
+  const foundAi = { kind: 'activity', post: { id: 'a1', text: '克洛的动态' } };
+  const msgAi = considerPostPrompt(doc, 'a1', '', foundAi, null);
+  assert.ok(msgAi.includes('动态 ID：a1'));
+  assert.ok(msgAi.includes('发布者：克洛'));
 });

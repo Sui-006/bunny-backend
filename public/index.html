@@ -780,31 +780,37 @@ function fmtText(s) {
   return rendered.replace(/\u0000CODE(\d+)\u0000/g, (m, i) =>
     '<div class="codeblock"><button class="code-copy" type="button">复制代码</button><pre><code>' + blocks[+i] + '</code></pre></div>');
 }
-// 复制文本（iOS/安卓/桌面通用）。关键：iOS 上 navigator.clipboard.writeText 是异步的，
-// 若把 execCommand 放在它的 .then 失败回退里，跑到时用户手势早已结束，execCommand 必失败。
-// 所以先在当前点击手势内「同步」跑 execCommand，失败再回退 clipboard API。
+// 复制文本（iOS/安卓/桌面通用）。
+// 关键：execCommand 的 textarea 绝不能 off-screen（-9999px）或 display:none，否则 iOS 会「假成功」——
+// 返回 true 但剪贴板是空的。必须放在可见位置（0,0）+ 极低透明度。
 function copyText(text) {
   const t = String(text == null ? '' : text);
-  if (trySyncCopy(t)) return Promise.resolve(true);
+  // 现代路径优先：clipboard API 只有真正写进剪贴板才 resolve，最可靠。
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    return navigator.clipboard.writeText(t).then(() => true, () => Promise.reject(new Error('无法复制')));
+    return navigator.clipboard.writeText(t).then(
+      () => true,
+      () => (legacyCopy(t) ? true : Promise.reject(new Error('无法复制')))
+    );
   }
-  return Promise.reject(new Error('无法复制'));
+  // 无 clipboard API（老设备 / 非安全上下文）：execCommand。
+  return legacyCopy(t) ? Promise.resolve(true) : Promise.reject(new Error('无法复制'));
 }
-function trySyncCopy(text) {
+function legacyCopy(text) {
   let ta = null;
   try {
     ta = document.createElement('textarea');
     ta.value = text;
-    ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
     ta.style.top = '0';
-    ta.style.left = '-9999px';
-    ta.style.width = '2px';
-    ta.style.height = '2px';
-    ta.style.opacity = '0.01';
-    ta.style.border = 'none';
+    ta.style.left = '0';
+    ta.style.width = '2em';
+    ta.style.height = '2em';
     ta.style.padding = '0';
+    ta.style.border = 'none';
+    ta.style.outline = 'none';
+    ta.style.boxShadow = 'none';
+    ta.style.background = 'transparent';
+    ta.style.opacity = '0.01';
     document.body.appendChild(ta);
     ta.focus();
     ta.select();
