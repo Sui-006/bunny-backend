@@ -3339,7 +3339,6 @@ const API_BASE = (() => {
   } catch (e) { return 'https://bunny-backend-bv89.onrender.com'; }
 })();
 var _cloudDoc = null, _syncTimer = null, _backendOnline = false, _suppressSync = false, _connLabel = '未连接后端';
-var _toySessionId = null;
 
 async function apiJson(path, opts) {
   const ctrl = new AbortController();
@@ -3498,14 +3497,6 @@ async function ensureSession(chat) {
     return null;
   } catch (e) { return null; }
 }
-async function ensureToySession() {
-  if (_toySessionId) return _toySessionId;
-  try {
-    const s = await apiJson('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '爱呀 · 亲密频道' }) });
-    _toySessionId = (s.session && s.session.id) || s.id || null;
-    return _toySessionId;
-  } catch (e) { return null; }
-}
 async function loadSessions() {
   try {
     const data = await apiJson('/api/sessions');
@@ -3657,7 +3648,8 @@ toyRespond = async function (text) {
   const st = localToyState(text);
   let reply = st.reply;
   try {
-    const sid = await ensureToySession();
+    // 亲密对话复用当前主对话的会话（同一助手、同一上下文，不再单独开「爱呀·亲密频道」新窗口）
+    const sid = await ensureSession(activeChat());
     if (sid) { const r = await realChat(sid, text); if (r && r.trim()) reply = r; }
   } catch (e) { /* 回退 */ }
   setTimeout(() => {
