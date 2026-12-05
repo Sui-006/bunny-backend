@@ -775,26 +775,37 @@ function fmtText(s) {
   return rendered.replace(/\u0000CODE(\d+)\u0000/g, (m, i) =>
     '<div class="codeblock"><button class="code-copy" type="button">复制代码</button><pre><code>' + blocks[+i] + '</code></pre></div>');
 }
-// 兼容复制：iOS PWA 上 navigator.clipboard 常不可用/静默失败，优先 textarea+execCommand（同步、在用户手势内），再回退 clipboard API
+// 兼容复制：优先 clipboard API（用户设备已验证可用），失败/不可用再回退 textarea+execCommand。
 function copyText(text) {
   const t = String(text == null ? '' : text);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(t).then(() => true, () => legacyCopy(t));
+  }
+  return legacyCopy(t);
+}
+function legacyCopy(text) {
   try {
     const ta = document.createElement('textarea');
-    ta.value = t;
+    ta.value = text;
     ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
-    ta.style.left = '-9999px';
     ta.style.top = '0';
+    ta.style.left = '0';
+    ta.style.width = '2px';
+    ta.style.height = '2px';
+    ta.style.opacity = '0.01';
+    ta.style.border = 'none';
+    ta.style.padding = '0';
     document.body.appendChild(ta);
+    ta.focus({ preventScroll: true });
     ta.select();
+    try { ta.setSelectionRange(0, text.length); } catch (e) { /* 忽略 */ }
     const ok = document.execCommand('copy');
     document.body.removeChild(ta);
-    if (ok) return Promise.resolve(true);
-  } catch (e) { /* 回退 clipboard API */ }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    return navigator.clipboard.writeText(t).then(() => true);
+    return ok ? Promise.resolve(true) : Promise.reject(new Error('无法复制'));
+  } catch (e) {
+    return Promise.reject(new Error('无法复制'));
   }
-  return Promise.reject(new Error('无法复制'));
 }
 // 「复制代码」按钮：全局事件委托（消息动态渲染，绑定一次即可）
 document.addEventListener('click', (e) => {
