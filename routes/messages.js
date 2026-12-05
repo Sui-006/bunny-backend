@@ -30,6 +30,8 @@ function withProviderUsage(stats, usage, model) {
 // 组装会话环境：设置 + 全局配置 + MCP 插件（若配置）
 async function buildChatEnv(sessionId) {
   const settings = { ...DEFAULT_SETTINGS, ...((await getSettings(sessionId)) || {}) };
+  // 存量会话里可能存着旧的 max_reply_tokens=2048，统一抬到新默认值，避免长回复（尤其代码）被截断
+  if (!settings.max_reply_tokens || settings.max_reply_tokens < DEFAULT_SETTINGS.max_reply_tokens) settings.max_reply_tokens = DEFAULT_SETTINGS.max_reply_tokens;
   const app = await getAppSettings();
   settings.personal_signature = app?.personal_signature;
 
