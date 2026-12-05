@@ -1184,19 +1184,6 @@ function switchTab(name) {
   // 离开聊天页时收起键盘，避免键盘悬在别的页面上
   if (name !== 'chat') { const ci = $('#chatInput'); if (ci && document.activeElement === ci) ci.blur(); }
   if (window.__kbSync) window.__kbSync(); // 切换页面后重新校准键盘钉住状态
-  // 记忆共通：爱呀有未告知的指令时，回主对话由祂主动提起
-  if (name === 'chat' && DB.toyNote) {
-    const note = DB.toyNote;
-    DB.toyNote = null;
-    setTimeout(() => {
-      const c = activeChat();
-      c.msgs.push({ id: uid(), who: 'in', text: note.text, ts: Date.now() });
-      saveDB();
-      renderChatMsgs(true);
-      renderChatDrawer();
-      scrollBottom(true);
-    }, 400);
-  }
 }
 $$('.tab').forEach(b => b.addEventListener('click', () => switchTab(b.getAttribute('data-tab'))));
 
@@ -3369,10 +3356,7 @@ function toyRespond(text) {
     activeToyChat().msgs.push(m);
     if (sys) activeToyChat().msgs.push({ id: uid(), who: 'sys', text: sys, ts: Date.now() });
     // 记忆共通：指令写入 AI 记忆（爱呀偏好）+ 标记回主对话时主动提起
-    if (note) {
-      DB.toyNote = { text: '对了，刚才在爱呀你' + note + '，我都记着呢 ♥' };
-      toyRemember();
-    }
+    if (note) toyRemember();
     saveDB();
     renderToyMsgs();
     refreshToyStatus();
@@ -3784,7 +3768,7 @@ toyRespond = async function (text) {
     m.text = reply;
     tc.msgs.push(m);
     if (st.sys) tc.msgs.push({ id: uid(), who: 'sys', text: st.sys, ts: Date.now() });
-    if (st.note) { DB.toyNote = { text: '对了，刚才在爱呀你' + st.note + '，我都记着呢 ♥' }; toyRemember(); }
+    if (st.note) toyRemember();
     saveDB();
     renderToyMsgs();
     refreshToyStatus();
