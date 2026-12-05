@@ -168,12 +168,15 @@ router.post('/:sessionId/messages', async (req, res, next) => {
       : null;
 
     const model = (req.body?.model || config.defaultModel || 'deepseek-chat').trim();
+    // 亲密对话（爱呀）场景标记：前端在爱呀频道发消息时带 intimate=true（注入 system 场景说明 + 消息打标，前端据此不在主对话显示）
+    const intimate = !!req.body?.intimate;
     const { settings, app, mcp, tools, callTool, doc, userId, pendingJournalText } = await buildAssistEnv(sessionId, content, model);
 
     // 附件：解析 + 所有权校验 + 持久化到消息 metadata.attachments（独立字段，不进 content）
     const attachmentRows = await resolveAttachments(userId, attachmentIds);
     const attachmentMeta = attachmentRows.map((r) => attachmentRow(r, ''));
     const metadata = {};
+    if (intimate) metadata.intimate = true;
     if (quotedDynamic) metadata.quotedDynamic = quotedDynamic;
     if (quotedRecord) metadata.quotedRecord = quotedRecord;
     if (attachmentMeta.length) metadata.attachments = attachmentMeta;
@@ -183,8 +186,6 @@ router.post('/:sessionId/messages', async (req, res, next) => {
     // 明确偏好→立即更新画像；重复行为→计数达阈值才更新；其它消息→完全不写库。绝不每轮重建画像。
     try { await maybeLearnStyle(userId, content); } catch (e) { console.warn('[messages] 风格学习失败（不阻断对话）：', e.message); }
     const toyNote = await resolveToyNote(content, app);
-    // 亲密对话（爱呀）场景标记：前端在爱呀频道发消息时带 intimate=true，注入对应 system 场景说明
-    const intimate = !!req.body?.intimate;
     const built = await buildAIContext({ sessionId, doc, settings, content, model, tools, callTool, quotedDynamic, quotedRecord, pendingJournalText, toyNote, intimate });
     await augmentLastUserMessage(built.messages, attachmentRows);
 
@@ -217,7 +218,7 @@ router.post('/:sessionId/messages', async (req, res, next) => {
 
       const assistantMessage = await createMessage(sessionId, {
         role: 'assistant', content: full, reasoningContent: result.reasoningContent,
-        metadata: { usage: result.usage, model, contextStats: withProviderUsage(built.stats, result.usage, model) },
+        metadata: { usage: result.usage, model, contextStats: withProviderUsage(built.stats, result.usage, model), ...(intimate ? { intimate: true } : {}) },
       });
       await touchSession(sessionId);
       // 用户要求「不要压缩对话」：停用自动对话摘要，保留完整对话历史（如需恢复，改回 maybeSummarize 即可）
@@ -256,7 +257,7 @@ router.post('/:sessionId/messages', async (req, res, next) => {
 
       const assistantMessage = await createMessage(sessionId, {
         role: 'assistant', content: reply.content, reasoningContent: reply.reasoningContent,
-        metadata: { usage: reply.usage, model, contextStats: withProviderUsage(built.stats, reply.usage, model) },
+        metadata: { usage: reply.usage, model, contextStats: withProviderUsage(built.stats, reply.usage, model), ...(intimate ? { intimate: true } : {}) },
       });
       await touchSession(sessionId);
       // 用户要求「不要压缩对话」：停用自动对话摘要
@@ -276,7 +277,7 @@ router.post('/:sessionId/messages', async (req, res, next) => {
 
     const assistantMessage = await createMessage(sessionId, {
       role: 'assistant', content: reply.content, reasoningContent: reply.reasoningContent,
-      metadata: { usage: reply.usage, model, contextStats: withProviderUsage(built.stats, reply.usage, model) },
+      metadata: { usage: reply.usage, model, contextStats: withProviderUsage(built.stats, reply.usage, model), ...(intimate ? { intimate: true } : {}) },
     });
     await touchSession(sessionId);
     // 用户要求「不要压缩对话」：停用自动对话摘要
