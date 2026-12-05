@@ -608,6 +608,15 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 .quote-card { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; margin: 0 14px 8px; border: 1px solid var(--accent-line); border-left: 3px solid var(--accent); border-radius: 12px; background: var(--accent-tint); font-size: 0.85rem; color: var(--text-soft); }
 .quote-card .q-body { flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
 .quote-card .q-x { border: none; background: none; color: var(--text-faint); cursor: pointer; font-size: 1rem; line-height: 1; padding: 2px; }
+/* 待发送附件 chips */
+#attachSlot { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
+.attach-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--accent-line); border-radius: 14px; background: var(--accent-tint); font-size: 0.78rem; color: var(--text-soft); }
+.attach-chip span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-chip .a-x { border: none; background: none; color: var(--text-faint); cursor: pointer; font-size: 0.9rem; line-height: 1; padding: 0; }
+/* 气泡内图片 / 文件附件 */
+.msg-img { display: block; max-width: 220px; max-height: 220px; border-radius: 12px; margin: 2px 0 6px; object-fit: cover; }
+.msg-file { display: inline-block; margin: 2px 0 6px; padding: 6px 10px; border-radius: 10px; background: rgba(120,90,100,0.12); color: inherit; text-decoration: none; font-size: 0.82rem; }
+.bubble.out .msg-file { background: rgba(255,255,255,0.22); color: #fff; }
 /* 气泡内引用块 */
 .bq { display: block; margin-bottom: 6px; padding: 6px 9px; border-left: 3px solid rgba(255,255,255,0.55); border-radius: 8px; background: rgba(255,255,255,0.16); font-size: 0.8rem; line-height: 1.5; }
 .bubble.in .bq { border-left-color: var(--accent); background: var(--accent-tint); color: var(--text-soft); }
@@ -840,15 +849,7 @@ function defDB() {
       { id: uid(), who: 'in', text: '爱呀开启啦。遥控器在我手里呢，听你的 ♥', ts: Date.now() - 3600000 },
       { id: uid(), who: 'sys', text: '已连接 · 波浪模式 · 强度 2', ts: Date.now() - 3590000 },
     ],
-    feed: [
-      { id: uid(), author: 'ai', text: '看到岁岁完成了锻炼，偷偷开心了好久 ♥', mood: '开心', intensity: 4, ts: Date.now() - 2 * 3600000, likes: 1, liked: false, comments: [] },
-      { id: uid(), author: 'me', text: '今天把 Bunny\'s Home 又往前推进了一点。克洛说，慢慢来，比较快。', mood: '平静', symbol: '🌙', ts: Date.now() - 4 * 3600000, likes: 0, liked: false, comments: [
-        { id: uid(), author: 'ai', text: '慢慢来，比较快。我一直都在 ♥', replyToName: null, ts: Date.now() - 3.5 * 3600000 },
-      ] },
-      { id: uid(), author: 'ai', text: '今晚可能有雨，伞已经放进清单啦。明天出门前我会提醒的。', mood: '认真', intensity: 3, ts: Date.now() - 8 * 3600000, likes: 2, liked: false, comments: [] },
-      { id: uid(), author: 'ai', text: '岁岁说要给家里换个新样子，已经开始期待了。', mood: '期待', intensity: 4, ts: Date.now() - 26 * 3600000, likes: 1, liked: false, comments: [] },
-      { id: uid(), author: 'me', text: '早上起来看到阳光，突然很想把家做得更漂亮一点。', mood: '开心', symbol: '☀️', ts: Date.now() - 30 * 3600000, likes: 0, liked: false, comments: [] },
-    ],
+    feed: [],
     menstrualDays: seedPeriodDays(),
     api: {
       active: 'anthropic',
@@ -869,6 +870,16 @@ function defDB() {
 let DB;
 try { DB = JSON.parse(localStorage.getItem(LS_KEY)) || defDB(); } catch (e) { DB = defDB(); }
 function saveDB() { try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } catch (e) {} if (!_suppressSync) scheduleSync(); }
+
+// 历史 mock/示例动态的正文（seed 已不再生成，这里用于清掉老 localStorage 与云端里残留的那批）
+const MOCK_FEED_TEXTS = [
+  '看到岁岁完成了锻炼，偷偷开心了好久 ♥',
+  '今天把 Bunny\'s Home 又往前推进了一点。克洛说，慢慢来，比较快。',
+  '今晚可能有雨，伞已经放进清单啦。明天出门前我会提醒的。',
+  '岁岁说要给家里换个新样子，已经开始期待了。',
+  '早上起来看到阳光，突然很想把家做得更漂亮一点。',
+];
+const isMockFeedText = (s) => MOCK_FEED_TEXTS.includes(String(s || '').trim());
 
 /* 老数据迁移：journal → 朋友圈 feed；补经期种子 / 头像 / API / MCP 字段 */
 (function migrate() {
@@ -902,6 +913,12 @@ function saveDB() { try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } ca
   if (!Array.isArray(DB.medicalRecords)) DB.medicalRecords = defDB().medicalRecords;
   if (!Array.isArray(DB.shoppingItems)) DB.shoppingItems = defDB().shoppingItems;
   if (Array.isArray(DB.feed)) DB.feed.forEach(p => { if (!Array.isArray(p.comments)) p.comments = []; });
+  // 删除历史 mock/示例动态（按正文精确匹配；清掉老 localStorage 里残留的那批）
+  if (Array.isArray(DB.feed)) {
+    const before = DB.feed.length;
+    DB.feed = DB.feed.filter(p => p && !isMockFeedText(p.text));
+    if (DB.feed.length !== before) saveDB();
+  }
   saveDB();
 })();
 
@@ -1378,6 +1395,7 @@ function activeChat() {
   return c;
 }
 let _quote = null; // composer 里引用中的消息
+let _pendingAttachments = []; // 待发送附件 [{id,fileName,mimeType,kind,url}]
 function renderChat() {
   const v = $('#v-chat');
   v.innerHTML = '<div class="chat-head">'
@@ -1390,6 +1408,7 @@ function renderChat() {
     + '<div id="chatMsgs"></div>'
     + '<button id="toBottom">↓</button>'
     + '<div id="quoteSlot"></div>'
+    + '<div id="attachSlot"></div>'
     + '<div class="composer">'
     + '<button class="c-btn" id="chatPlus">+</button>'
     + '<textarea id="chatInput" rows="1" placeholder="和祂说点什么…"></textarea>'
@@ -1407,14 +1426,22 @@ function renderChat() {
     const inp = $('#chatInput');
     inp.style.height = 'auto';
     inp.style.height = Math.min(120, inp.scrollHeight) + 'px';
-    $('#chatSend').disabled = !inp.value.trim();
+    updateChatSend();
   });
   $('#chatInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
   });
   $('#chatPlus').addEventListener('click', () => {
-    openSheet('<button class="sheet-item" data-mock="1"><span class="ico">📷</span>照片</button><button class="sheet-item" data-mock="1"><span class="ico">📁</span>文件</button>');
-    $$('#sheetRoot .sheet-item').forEach(b => b.addEventListener('click', () => { closeSheet(); toast('预览版暂未开放'); }));
+    openSheet('<button class="sheet-item" id="upPhoto"><span class="ico">📷</span>照片</button><button class="sheet-item" id="upFile"><span class="ico">📁</span>文件</button>');
+    const pick = (accept) => {
+      const fi = document.createElement('input');
+      fi.type = 'file';
+      fi.accept = accept;
+      fi.onchange = () => { if (fi.files && fi.files[0]) { closeSheet(); attachFile(fi.files[0]); } };
+      fi.click();
+    };
+    $('#upPhoto').addEventListener('click', () => pick('image/*'));
+    $('#upFile').addEventListener('click', () => pick('*/*'));
   });
   $('#chatMore').addEventListener('click', () => chatMenu(activeChat().id));
   $('#chatSess').addEventListener('click', () => toggleChatDrawer(true));
@@ -1529,8 +1556,9 @@ function msgNode(m, animate) {
   const el = document.createElement('div');
   el.className = 'msg ' + m.who;
   const name = m.who === 'in' ? DB.ai.name : DB.profile.name;
+  const attachs = (m.attachments || []).map(a => attachHtml(a)).join('');
   el.innerHTML = '<div class="m-meta">' + esc(name) + ' · ' + new Date(m.ts).toTimeString().slice(0, 5) + '</div>'
-    + '<div class="bubble ' + m.who + '">' + (m.quote ? '<span class="bq">' + esc(m.quote) + '</span>' : '') + fmtText(m.text) + '</div>';
+    + '<div class="bubble ' + m.who + '">' + (m.quote ? '<span class="bq">' + esc(m.quote) + '</span>' : '') + attachs + fmtText(m.text) + '</div>';
   if (!animate) el.style.animation = 'none';
   bindMsgActions(el, m);
   return el;
@@ -1572,6 +1600,65 @@ function setQuote(text) {
   $('#qX').addEventListener('click', () => { _quote = null; slot.innerHTML = ''; });
   $('#chatInput').focus();
 }
+/* —— 附件：URL 解析 / 预览渲染 / 待发 chips / 上传 —— */
+function attachUrl(a) {
+  if (!a) return '';
+  const u = a.url || a.publicUrl || a.fileUrl || '';
+  if (!u) return '';
+  return /^https?:\/\//.test(u) ? u : API_BASE + u;
+}
+function attachHtml(a) {
+  if (a && a.kind === 'image' && attachUrl(a)) {
+    return '<img class="msg-img" src="' + esc(attachUrl(a)) + '" alt="' + esc(a.fileName || '图片') + '">';
+  }
+  return '<a class="msg-file" href="' + esc(attachUrl(a)) + '" target="_blank" rel="noopener">📄 ' + esc(a.fileName || '附件') + '</a>';
+}
+function renderAttachSlot() {
+  const slot = $('#attachSlot');
+  if (!slot) return;
+  slot.innerHTML = _pendingAttachments.map((a, i) =>
+    '<div class="attach-chip">' + (a.kind === 'image' ? '🖼' : '📄') + ' <span>' + esc(a.fileName || '附件') + '</span>'
+    + '<button class="a-x" data-ai="' + i + '">✕</button></div>'
+  ).join('');
+  $$('#attachSlot .a-x').forEach(b => b.addEventListener('click', () => {
+    _pendingAttachments.splice(+b.getAttribute('data-ai'), 1);
+    renderAttachSlot();
+  }));
+  updateChatSend();
+}
+function updateChatSend() {
+  const inp = $('#chatInput');
+  const send = $('#chatSend');
+  if (!inp || !send) return;
+  send.disabled = !inp.value.trim() && _pendingAttachments.length === 0;
+}
+async function attachFile(file) {
+  if (!file) return;
+  toast('上传中…');
+  try {
+    const dataBase64 = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(new Error('读取失败'));
+      r.readAsDataURL(file);
+    });
+    const res = await apiJson('/api/chat/attachments', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName: file.name, mimeType: file.type || 'application/octet-stream', dataBase64 }),
+    });
+    const a = res && res.attachment;
+    if (!a || !a.id) throw new Error('上传返回异常');
+    _pendingAttachments.push({
+      id: a.id, fileName: a.fileName || file.name, mimeType: a.mimeType || file.type,
+      kind: a.kind || ((a.mimeType || file.type).startsWith('image/') ? 'image' : 'file'),
+      url: attachUrl(a),
+    });
+    renderAttachSlot();
+    toast('已添加附件');
+  } catch (e) {
+    toast('上传失败：' + (e && e.message ? e.message : '未知错误'));
+  }
+}
 function nearBottom() {
   const msgs = $('#chatMsgs');
   return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 90;
@@ -1585,15 +1672,20 @@ let _aiBusy = false;
 function sendMsg() {
   const inp = $('#chatInput');
   const text = inp.value.trim();
-  if (!text || _aiBusy) return;
+  const attachIds = _pendingAttachments.map(a => a.id);
+  const hasAttach = attachIds.length > 0;
+  if ((!text && !hasAttach) || _aiBusy) return;
   const c = activeChat();
   const m = { id: uid(), who: 'out', text, ts: Date.now() };
   if (_quote) m.quote = _quote;
+  if (hasAttach) m.attachments = _pendingAttachments.slice();
   c.msgs.push(m);
   // 首条用户消息自动起名
-  if (c.title === '新对话' && c.msgs.filter(x => x.who === 'out').length === 1) c.title = text.slice(0, 14);
+  if (c.title === '新对话' && c.msgs.filter(x => x.who === 'out').length === 1) c.title = (text || '附件').slice(0, 14);
   saveDB();
   _quote = null;
+  _pendingAttachments = [];
+  renderAttachSlot();
   const qs = $('#quoteSlot'); if (qs) qs.innerHTML = '';
   $('#chatMsgs').appendChild(msgNode(m, true));
   inp.value = ''; inp.style.height = 'auto';
@@ -1601,7 +1693,7 @@ function sendMsg() {
   renderChatDrawer();
   const sub = $('#chatSub'); if (sub) sub.textContent = DB.ai.state + ' · ' + c.title;
   scrollBottom(true);
-  aiReply(text);
+  aiReply(text, attachIds);
 }
 function genReply(text) {
   // 与「爱呀」对话共通：主对话也记得玩具那边的状态
@@ -3256,8 +3348,8 @@ function applyCloudToV2(doc) {
   if (mems.length) DB.memories = mems.map(m => ({ id: m.id, text: (m.content || m.text || ''), cat: m.category || '偏好', active: (m.active !== false && m.enabled !== false), ts: m.createdAt || m.updatedAt || Date.now() }));
   const acts = (doc.ai && Array.isArray(doc.ai.activities)) ? doc.ai.activities : [];
   const feed = [];
-  (Array.isArray(doc.journal) ? doc.journal : []).forEach(x => feed.push({ id: x.id, author: 'me', text: x.content || x.text || '', mood: x.mood || '', symbol: x.moodSymbol || '', ts: x.createdAt || x.updatedAt || Date.now(), likes: x.likes || 0, liked: !!x.liked, comments: x.comments || [] }));
-  acts.forEach(x => feed.push({ id: x.id, author: 'ai', text: x.text || '', mood: x.mood || '', intensity: x.intensity || 3, ts: x.time || x.createdAt || Date.now(), likes: x.likes || 0, liked: !!x.liked, comments: x.comments || [] }));
+  (Array.isArray(doc.journal) ? doc.journal : []).forEach(x => { if (isMockFeedText(x.content || x.text)) return; feed.push({ id: x.id, author: 'me', text: x.content || x.text || '', mood: x.mood || '', symbol: x.moodSymbol || '', ts: x.createdAt || x.updatedAt || Date.now(), likes: x.likes || 0, liked: !!x.liked, comments: x.comments || [] }); });
+  acts.forEach(x => { if (isMockFeedText(x.text || x.content)) return; feed.push({ id: x.id, author: 'ai', text: x.text || '', mood: x.mood || '', intensity: x.intensity || 3, ts: x.time || x.createdAt || Date.now(), likes: x.likes || 0, liked: !!x.liked, comments: x.comments || [] }); });
   feed.forEach(p => { if (!Array.isArray(p.comments)) p.comments = []; });
   // 本地有而云端没有的动态 = 还没同步上去的本地新帖，绝不能被云端覆盖丢掉
   const localById = {}; (DB.feed || []).forEach(p => { if (p && p.id) localById[p.id] = p; });
@@ -3361,7 +3453,11 @@ async function loadSessions() {
       let msgs = [];
       try {
         const mm = await apiJson('/api/sessions/' + s.id + '/messages?limit=500');
-        msgs = (mm.messages || []).filter(m => m.visible !== false && m.content).map(m => ({ id: m.id, who: (m.role === 'user' ? 'out' : 'in'), text: m.content, ts: m.created_at ? new Date(m.created_at).getTime() : Date.now() }));
+        msgs = (mm.messages || []).filter(m => m.visible !== false && (m.content || (m.metadata && Array.isArray(m.metadata.attachments) && m.metadata.attachments.length))).map(m => ({
+          id: m.id, who: (m.role === 'user' ? 'out' : 'in'), text: m.content || '',
+          attachments: (m.metadata && Array.isArray(m.metadata.attachments)) ? m.metadata.attachments.map(a => ({ id: a.id, fileName: a.fileName, mimeType: a.mimeType, kind: a.kind, publicUrl: a.publicUrl, fileUrl: a.fileUrl })) : null,
+          ts: m.created_at ? new Date(m.created_at).getTime() : Date.now()
+        }));
       } catch (e) { /* 单会话加载失败不阻断整体 */ }
       chats.push({ id: s.id, backendId: s.id, title: s.name || '对话', msgs, pinned: !!s.pinned, createdAt: s.created_at ? new Date(s.created_at).getTime() : Date.now() });
     }
@@ -3374,10 +3470,12 @@ async function loadSessions() {
     saveDB();
   } catch (e) { console.warn('[chat] 会话加载失败：', e && e.message); }
 }
-async function realChat(sid, content) {
+async function realChat(sid, content, attachmentIds) {
+  const body = { content, model: activeModel(), notify: !(document.visibilityState === 'visible' && document.hasFocus()) };
+  if (Array.isArray(attachmentIds) && attachmentIds.length) body.attachmentIds = attachmentIds;
   const resp = await fetch(API_BASE + '/api/sessions/' + sid + '/messages', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, model: activeModel(), notify: !(document.visibilityState === 'visible' && document.hasFocus()) })
+    body: JSON.stringify(body)
   });
   const ct = resp.headers.get('content-type') || '';
   if (ct.includes('text/event-stream')) return readSSE(resp);
@@ -3429,7 +3527,7 @@ function backendDeleteChat(chat) { if (!chat.backendId) return; fetch(API_BASE +
 async function backendClearMessages(chat) { if (!chat.backendId) return; try { await fetch(API_BASE + '/api/sessions/' + chat.backendId, { method: 'DELETE' }); } catch (e) {} chat.backendId = null; try { await ensureSession(chat); } catch (e) {} }
 
 /* —— 覆写：真实 AI 回复（离线时回退 Mock） —— */
-aiReply = async function (userText) {
+aiReply = async function (userText, attachmentIds) {
   _aiBusy = true;
   const msgs = $('#chatMsgs');
   const typing = document.createElement('div');
@@ -3442,7 +3540,7 @@ aiReply = async function (userText) {
   try {
     const sid = await ensureSession(c);
     if (!sid) throw new Error('no-session');
-    reply = await realChat(sid, userText);
+    reply = await realChat(sid, userText, attachmentIds);
   } catch (e) { reply = genReply(userText); }
   if (reply == null || reply === '') reply = genReply(userText);
   typing.remove();
