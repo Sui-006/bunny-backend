@@ -775,14 +775,35 @@ function fmtText(s) {
   return rendered.replace(/\u0000CODE(\d+)\u0000/g, (m, i) =>
     '<div class="codeblock"><button class="code-copy" type="button">复制代码</button><pre><code>' + blocks[+i] + '</code></pre></div>');
 }
+// 兼容复制：iOS PWA 上 navigator.clipboard 常不可用/静默失败，优先 textarea+execCommand（同步、在用户手势内），再回退 clipboard API
+function copyText(text) {
+  const t = String(text == null ? '' : text);
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = t;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (ok) return Promise.resolve(true);
+  } catch (e) { /* 回退 clipboard API */ }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(t).then(() => true);
+  }
+  return Promise.reject(new Error('无法复制'));
+}
 // 「复制代码」按钮：全局事件委托（消息动态渲染，绑定一次即可）
 document.addEventListener('click', (e) => {
   const btn = e.target && e.target.closest ? e.target.closest('.code-copy') : null;
   if (!btn) return;
   const wrap = btn.closest('.codeblock');
   const code = wrap && wrap.querySelector('code');
-  if (!code || !navigator.clipboard) return;
-  navigator.clipboard.writeText(code.textContent).then(() => toast('代码已复制'), () => toast('复制失败'));
+  if (!code) return;
+  copyText(code.textContent).then(() => toast('代码已复制'), () => toast('复制失败'));
 });
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
 function dstr(d) { return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
@@ -1623,8 +1644,7 @@ function msgActionSheet(m) {
     const act = b.getAttribute('data-act');
     closeSheet();
     if (act === 'copy') {
-      if (navigator.clipboard) navigator.clipboard.writeText(m.text);
-      toast('已复制');
+      copyText(m.text).then(() => toast('已复制'), () => toast('复制失败'));
     } else if (act === 'quote') {
       setQuote(String(m.text).slice(0, 120));
     } else if (act === 'del') {
