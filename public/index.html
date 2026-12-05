@@ -3658,21 +3658,55 @@ function localToyState(text) {
 toyRespond = async function (text) {
   _toyBusy = true;
   const st = localToyState(text);
+  const box = $('#toyMsgs');
+
+  // 打字中「思考框」（和主对话一致）
+  let typing = null;
+  if (box) {
+    typing = document.createElement('div');
+    typing.className = 'msg in';
+    typing.innerHTML = '<div class="m-meta">' + esc(DB.ai.name) + '</div><div class="bubble in"><span class="dots"><i></i><i></i><i></i></span></div>';
+    box.appendChild(typing);
+    box.scrollTop = box.scrollHeight;
+  }
+
   let reply = st.reply;
   try {
     // 亲密对话复用当前主对话的会话（同一助手、同一上下文，不再单独开「爱呀·亲密频道」新窗口）
     const sid = await ensureSession(activeChat());
     if (sid) { const r = await realChat(sid, text, null, true); if (r && r.trim()) reply = r; }
   } catch (e) { /* 回退 */ }
-  setTimeout(() => {
-    DB.toyChat.push({ id: uid(), who: 'in', text: reply, ts: Date.now() });
+
+  if (box && typing) typing.remove();
+
+  const m = { id: uid(), who: 'in', text: '', ts: Date.now() };
+  const finish = () => {
+    m.text = reply;
+    DB.toyChat.push(m);
     if (st.sys) DB.toyChat.push({ id: uid(), who: 'sys', text: st.sys, ts: Date.now() });
     if (st.note) { DB.toyNote = { text: '对了，刚才在爱呀你' + st.note + '，我都记着呢 ♥' }; toyRemember(); }
     saveDB();
     renderToyMsgs();
     refreshToyStatus();
     _toyBusy = false;
-  }, 400);
+  };
+
+  if (!box) { finish(); return; }
+
+  // 流式输出：逐字追加（与主对话一致）
+  const node = toyMsgNode({ ...m });
+  box.appendChild(node);
+  box.scrollTop = box.scrollHeight;
+  const bubble = node.querySelector('.bubble');
+  let i = 0;
+  const step = () => {
+    i = Math.min(reply.length, i + 1 + (Math.random() < 0.3 ? 1 : 0));
+    if (bubble) bubble.innerHTML = fmtText(reply.slice(0, i));
+    box.scrollTop = box.scrollHeight;
+    if (i < reply.length) setTimeout(step, 18 + Math.random() * 26);
+    else finish();
+  };
+  step();
 };
 
 /* —— 天气（高德实时）—— */
