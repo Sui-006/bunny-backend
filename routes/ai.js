@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { chat, providerForModel, resolveAssistantModel, supportsToolCalling } from '../lib/ai.js';
 import { config } from '../lib/config.js';
 import { getState, putState, defaultPlan, findFeedPost, findPostComment } from '../lib/domain.js';
-import { listSessions, listMessages, updateMessage, getAppSettings } from '../lib/db.js';
+import { getAppSettings } from '../lib/db.js';
 import { HttpError, ok } from '../lib/rest.js';
 import { parseExpenseText, parsePurchaseText, guessCategory, financeSummary, centsToYuan } from '../lib/finance.js';
 import { AI_PERMISSION_POLICY, USER_ONLY_EDITABLE } from '../lib/permissions.js';
@@ -491,38 +491,6 @@ router.post('/posts/consider', async (req, res, next) => {
     }
     next(e);
   }
-});
-
-// POST /api/ai/backfill-intimate —— 一次性补标：把历史里混进主对话的「爱呀/亲密对话」消息打上 intimate 标记（幂等）。
-// 依据 doc.v2.toyChats 里的亲密对话消息（角色+文本）精确匹配 session 消息，供前端 loadSessions 过滤（不显示在主对话）。
-router.post('/backfill-intimate', async (req, res, next) => {
-  try {
-    const doc = await getState(req.user.id);
-    const toyChats = (doc.v2 && Array.isArray(doc.v2.toyChats)) ? doc.v2.toyChats : [];
-    const byRole = { user: new Set(), assistant: new Set() };
-    for (const c of toyChats) {
-      if (!c || !Array.isArray(c.msgs)) continue;
-      for (const m of c.msgs) {
-        const t = String((m && m.text) || '').trim();
-        if (!t) continue;
-        if (m.who === 'out') byRole.user.add(t);
-        else if (m.who === 'in') byRole.assistant.add(t);
-      }
-    }
-    const sessions = await listSessions();
-    let marked = 0;
-    for (const s of sessions) {
-      const msgs = await listMessages(s.id, { visibleOnly: false, limit: 2000 });
-      for (const m of msgs) {
-        if (m.metadata && m.metadata.intimate) continue;
-        const role = m.role === 'user' ? 'user' : (m.role === 'assistant' ? 'assistant' : null);
-        if (!role || !byRole[role].has(String(m.content || '').trim())) continue;
-        await updateMessage(m.id, { metadata: { ...(m.metadata || {}), intimate: true } });
-        marked++;
-      }
-    }
-    ok(res, { marked });
-  } catch (e) { next(e); }
 });
 
 export default router;

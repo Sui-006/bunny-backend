@@ -395,8 +395,8 @@ html[data-theme="dark"] .ai-card { background: linear-gradient(135deg, var(--acc
 .c-btn:active { transform: scale(0.88); }
 .c-btn.send { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: none; color: #fff; box-shadow: var(--shadow-pink); }
 .c-btn.send:disabled { opacity: 0.45; }
-#chatInput, #toyInput { flex: 1; min-width: 0; resize: none; border: 1px solid var(--glass-border); border-radius: 22px; padding: 10px 16px; font-size: 1rem; line-height: 1.45; outline: none; max-height: 120px; min-height: 40px; background: var(--card); overflow-y: auto; }
-#chatInput:focus, #toyInput:focus { border-color: var(--accent); }
+#chatInput { flex: 1; min-width: 0; resize: none; border: 1px solid var(--glass-border); border-radius: 22px; padding: 10px 16px; font-size: 1rem; line-height: 1.45; outline: none; max-height: 120px; min-height: 40px; background: var(--card); overflow-y: auto; }
+#chatInput:focus { border-color: var(--accent); }
 
 /* ============ 我的 ============ */
 .profile-card { display: flex; align-items: center; gap: 14px; padding: 20px; }
@@ -589,9 +589,6 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
   display: flex; flex-direction: column; padding: calc(14px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
 }
 .chat-drawer.open { transform: none; }
-/* 右侧侧边栏（亲密对话用） */
-.chat-drawer.right { left: auto; right: 0; border-right: none; border-left: 1px solid var(--glass-border); box-shadow: -4px 0 28px rgba(0,0,0,0.14); transform: translateX(103%); }
-.chat-drawer.right.open { transform: none; }
 /* 主对话右上角对话数 */
 .chat-count { flex-shrink: 0; margin-right: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--glass-border); background: var(--card); color: var(--text-faint); font-size: 0.72rem; white-space: nowrap; }
 .cd-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 14px; }
@@ -676,15 +673,6 @@ html[data-theme="dark"][data-bgimg="1"] body::before, html[data-theme="dark"][da
 /* 主动提醒的时间/数字输入（紧凑） */
 .card .notif-input { width: 96px; padding: 7px 10px; font-size: 0.85rem; text-align: center; }
 .set-row.notif-sub { padding-top: 8px; padding-bottom: 12px; }
-
-/* ============ 爱呀（玩具对话） ============ */
-.toy-body { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 12px 14px calc(10px + env(safe-area-inset-bottom)); gap: 10px; }
-#toyMsgs { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 2px; }
-.toy-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
-.toy-chips .chip { cursor: pointer; flex-shrink: 0; transition: transform 0.14s var(--spring); }
-.toy-chips .chip:active { transform: scale(0.93); }
-/* 指令回执（居中系统胶囊，同旧版 ai-action-notice 视觉体系） */
-.sys-pill { align-self: center; padding: 5px 14px; border-radius: 999px; font-size: 0.78rem; color: var(--text-faint); background: var(--accent-tint); border: 1px solid var(--accent-line); animation: msgIn 0.28s var(--ease-out) both; }
 
 /* ============ Splash（入场动画） ============ */
 #splash {
@@ -920,12 +908,6 @@ function defDB() {
       { id: uid(), listId: 'deity', title: '雨伞', note: '祂提醒：下雨天别淋着', category: '生活', priority: 'high', completed: false, createdAt: Date.now() },
     ],
     toy: { connected: true, battery: 86, level: 2, mode: '波浪' },
-    toyChats: [
-      { id: uid(), title: '亲密对话', msgs: [
-        { id: uid(), who: 'in', text: '爱呀开启啦。遥控器在我手里呢，听你的 ♥', ts: Date.now() - 3600000 },
-        { id: uid(), who: 'sys', text: '已连接 · 波浪模式 · 强度 2', ts: Date.now() - 3590000 },
-      ], createdAt: Date.now() },
-    ],
     feed: [],
     menstrualDays: seedPeriodDays(),
     api: {
@@ -985,14 +967,6 @@ const isMockFeedText = (s) => MOCK_FEED_TEXTS.includes(String(s || '').trim());
   if (DB.bgImg == null) DB.bgImg = '';
   if (!DB.notif) DB.notif = defDB().notif;
   if (!DB.toy) DB.toy = defDB().toy;
-  // 亲密对话迁移：旧扁平 DB.toyChat → 多会话 DB.toyChats
-  if (Array.isArray(DB.toyChat) && !Array.isArray(DB.toyChats)) {
-    DB.toyChats = [{ id: uid(), title: '亲密对话', msgs: DB.toyChat, createdAt: Date.now() }];
-    delete DB.toyChat;
-  }
-  if (!Array.isArray(DB.toyChats) || !DB.toyChats.length) DB.toyChats = defDB().toyChats;
-  DB.toyChats.forEach(c => { if (!Array.isArray(c.msgs)) c.msgs = []; });
-  if (!DB.activeToyChat || !DB.toyChats.some(c => c.id === DB.activeToyChat)) DB.activeToyChat = DB.toyChats[0].id;
   if (!Array.isArray(DB.notes)) DB.notes = defDB().notes;
   if (!Array.isArray(DB.medicalRecords)) DB.medicalRecords = defDB().medicalRecords;
   if (!Array.isArray(DB.shoppingItems)) DB.shoppingItems = defDB().shoppingItems;
@@ -1784,11 +1758,11 @@ function sendMsg() {
   aiReply(text, attachIds);
 }
 function genReply(text) {
-  // 与「爱呀」对话共通：主对话也记得玩具那边的状态
-  if (/爱呀|玩具|震动|遥控/.test(text)) {
+  // 主对话也记得玩具状态（离线回退）
+  if (/玩具|震动|遥控/.test(text)) {
     const t = DB.toy;
     const st = t.level === 0 ? '已经停下来了' : '「' + t.mode + '」模式 · 强度 ' + t.level + ' 档';
-    return '我记得呢，爱呀那边' + st + '。要继续还是歇一会儿呀？♥';
+    return '我记得呢，现在' + st + '。要继续还是歇一会儿呀？♥';
   }
   const rules = [
     [/累|困|疲|不想动/, '那就先靠一会儿吧，我帮你看着时间。剩下的事交给明天的我们，一件一件来，不慌 ♥'],
@@ -2019,7 +1993,6 @@ function renderMe() {
 
   h += '<div class="section-head rise" style="animation-delay:0.12s"><h2>更多</h2></div>';
   h += '<div class="card rise" style="animation-delay:0.16s">'
-    + '<div class="set-row" id="meToy" style="cursor:pointer"><div class="s-label">❤️ 爱呀</div><span class="muted">亲密对话 ›</span></div>'
     + '<div class="set-row" id="meHabits" style="cursor:pointer"><div class="s-label">🌱 习惯</div><span class="muted">打卡 · 连续天数 ›</span></div>'
     + '<div class="set-row" id="meFinance" style="cursor:pointer"><div class="s-label">💰 记账</div><span class="muted">收支 · 分类 ›</span></div>'
     + '<div class="set-row" id="meMusic" style="cursor:pointer"><div class="s-label">🎵 音乐</div><span class="muted">一起听 ›</span></div>'
@@ -2104,7 +2077,6 @@ function renderMe() {
 
   // 子页面入口
   $('#meSettings').addEventListener('click', openSettingsPage);
-  $('#meToy').addEventListener('click', openToyChatPage);
   $('#meHabits').addEventListener('click', openHabitsPage);
   $('#meFinance').addEventListener('click', openFinancePage);
   $('#meMusic').addEventListener('click', openMusicPage);
@@ -3189,202 +3161,6 @@ function shopItemSheet() {
 }
 
 /* ============================================================
-   爱呀（玩具对话 · 专属亲密频道）
-   ============================================================ */
-function toyStatusHtml() {
-  const t = DB.toy;
-  // 未连接：只显示未连接，不展示模式/强度/电量这些无效状态
-  if (!t.connected) return '<div class="row"><span class="chip">⚪ 未连接</span><span class="muted" style="margin-left:auto">连接后显示状态</span></div>';
-  const dots = [0, 1, 2, 3, 4].map(i => '<i class="' + (i < t.level ? 'on' : '') + '"></i>').join('');
-  return '<div class="row">'
-    + '<span class="chip">🟢 已连接</span>'
-    + '<span class="chip">' + esc(t.mode) + '</span>'
-    + '<span class="intensity-dots" title="强度">' + dots + '</span>'
-    + '<span class="muted" style="margin-left:auto">🔋 ' + t.battery + '%</span>'
-    + '</div>';
-}
-function refreshToyStatus() {
-  const el = $('#toyStatusCard');
-  if (el) el.innerHTML = toyStatusHtml();
-}
-function activeToyChat() {
-  let c = DB.toyChats.find(x => x.id === DB.activeToyChat);
-  if (!c) { c = DB.toyChats[0]; DB.activeToyChat = c.id; }
-  return c;
-}
-function renderToyDrawer() {
-  const el = $('#toyList');
-  if (!el) return;
-  el.innerHTML = DB.toyChats.map(c => {
-    const last = c.msgs[c.msgs.length - 1];
-    return '<button class="cd-item' + (c.id === DB.activeToyChat ? ' active' : '') + '" data-tid="' + c.id + '">'
-      + '<div class="grow" style="min-width:0"><div class="cd-name">' + esc(c.title) + '</div>'
-      + '<div class="cd-prev">' + esc(last ? String(last.text).replace(/\n/g, ' ').slice(0, 24) : '还没有消息') + '</div></div>'
-      + '<span class="cd-menu" data-tmenu="' + c.id + '">⋯</span>'
-      + '</button>';
-  }).join('');
-  $$('.cd-item', el).forEach(b => b.addEventListener('click', (e) => {
-    if (e.target.classList.contains('cd-menu')) return;
-    switchToyChat(b.getAttribute('data-tid'));
-  }));
-  $$('.cd-menu', el).forEach(m => m.addEventListener('click', (e) => { e.stopPropagation(); toyChatMenu(m.getAttribute('data-tmenu')); }));
-}
-function toggleToyDrawer(open) {
-  $('#toyDrawer').classList.toggle('open', open);
-  $('#toyScrim').classList.toggle('show', open);
-  if (open) renderToyDrawer();
-}
-function switchToyChat(id) {
-  if (DB.activeToyChat !== id) { DB.activeToyChat = id; saveDB(); renderToyMsgs(); }
-  toggleToyDrawer(false);
-}
-function newToyChat() {
-  const c = { id: uid(), title: '亲密对话', msgs: [{ id: uid(), who: 'in', text: '想和你说点悄悄话 ♥', ts: Date.now() }], createdAt: Date.now() };
-  DB.toyChats.push(c);
-  DB.activeToyChat = c.id;
-  saveDB();
-  renderToyMsgs();
-  renderToyDrawer();
-  toggleToyDrawer(false);
-}
-function toyChatMenu(id) {
-  const c = DB.toyChats.find(x => x.id === id);
-  if (!c) return;
-  openSheet('<div class="sheet-title">' + esc(c.title) + '</div>'
-    + '<button class="sheet-item" data-act="rename"><span class="ico">✏️</span>重命名</button>'
-    + '<button class="sheet-item" data-act="del" style="color:#c05b6a"><span class="ico">🗑</span>删除对话</button>');
-  $$('#sheetRoot .sheet-item').forEach(b => b.addEventListener('click', () => {
-    const act = b.getAttribute('data-act');
-    closeSheet();
-    if (act === 'rename') setTimeout(() => toyRenameSheet(id), 240);
-    else {
-      DB.toyChats = DB.toyChats.filter(x => x.id !== id);
-      if (!DB.toyChats.length) DB.toyChats.push({ id: uid(), title: '亲密对话', msgs: [], createdAt: Date.now() });
-      if (DB.activeToyChat === id) DB.activeToyChat = DB.toyChats[0].id;
-      saveDB(); renderToyMsgs(); renderToyDrawer();
-      backendDeleteChat(c); toast('已删除');
-    }
-  }));
-}
-function toyRenameSheet(id) {
-  const c = DB.toyChats.find(x => x.id === id);
-  if (!c) return;
-  openSheet('<div class="sheet-title">重命名对话</div>'
-    + '<div class="field"><input class="input" id="tcName" value="' + esc(c.title) + '" maxlength="20"></div>'
-    + '<button class="btn btn-primary btn-block" id="tcSave">保存</button>');
-  $('#tcSave').addEventListener('click', () => {
-    const v = $('#tcName').value.trim();
-    if (!v) { toast('写个名字吧'); return; }
-    c.title = v;
-    saveDB(); closeSheet(); renderToyDrawer();
-    backendRename(c, v);
-  });
-}
-function openToyChatPage() {
-  const root = $('#pageRoot');
-  root.innerHTML = '<div class="page" id="toyPage">'
-    + '<div class="page-head"><button class="page-back">‹</button><div class="page-title">爱呀</div><button class="c-btn" id="toySess" title="亲密对话列表">☰</button></div>'
-    + '<div class="toy-body">'
-    + '<div class="card card-pad" id="toyStatusCard" style="padding:12px 16px">' + toyStatusHtml() + '</div>'
-    + '<div class="toy-chips" id="toyChips">' + ['温柔一点', '强一点', '换个模式', '停一下'].map(c => '<span class="chip" data-cmd="' + c + '">' + c + '</span>').join('') + '</div>'
-    + '<div id="toyMsgs"></div>'
-    + '<div class="composer" style="border-radius:22px;border:1px solid var(--glass-border)">'
-    + '<textarea id="toyInput" rows="1" placeholder="和祂说…"></textarea>'
-    + '<button class="c-btn send" id="toySend" disabled>↑</button>'
-    + '</div>'
-    + '</div>'
-    + '<div class="chat-scrim" id="toyScrim"></div>'
-    + '<aside class="chat-drawer right" id="toyDrawer">'
-    + '<div class="cd-head"><span class="cd-title">亲密对话</span><button class="cd-new" id="toyNew">＋ 新对话</button></div>'
-    + '<div class="cd-list" id="toyList"></div>'
-    + '</aside>'
-    + '</div>';
-  root.classList.add('on');
-  requestAnimationFrame(() => requestAnimationFrame(() => $('#toyPage').classList.add('open')));
-  $('#toyPage .page-back').addEventListener('click', closeSubPage);
-  $('#toySess').addEventListener('click', () => toggleToyDrawer(true));
-  $('#toyScrim').addEventListener('click', () => toggleToyDrawer(false));
-  $('#toyNew').addEventListener('click', newToyChat);
-  renderToyMsgs();
-  renderToyDrawer();
-  const inp = $('#toyInput');
-  inp.addEventListener('input', () => { $('#toySend').disabled = !inp.value.trim(); });
-  inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitToy(); }
-  });
-  $('#toySend').addEventListener('click', submitToy);
-  $$('#toyChips .chip').forEach(c => c.addEventListener('click', () => toySend(c.getAttribute('data-cmd'))));
-  function submitToy() {
-    toySend(inp.value);
-    inp.value = '';
-    $('#toySend').disabled = true;
-  }
-}
-function renderToyMsgs() {
-  const box = $('#toyMsgs');
-  if (!box) return;
-  box.innerHTML = '';
-  activeToyChat().msgs.forEach(m => box.appendChild(toyMsgNode(m)));
-  requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
-}
-function toyMsgNode(m) {
-  if (m.who === 'sys') {
-    const el = document.createElement('div');
-    el.className = 'sys-pill';
-    el.textContent = m.text;
-    return el;
-  }
-  const el = document.createElement('div');
-  el.className = 'msg ' + m.who;
-  const name = m.who === 'in' ? DB.ai.name : DB.profile.name;
-  el.innerHTML = '<div class="m-meta">' + esc(name) + ' · ' + new Date(m.ts).toTimeString().slice(0, 5) + '</div>'
-    + '<div class="bubble ' + m.who + '">' + fmtText(m.text) + '</div>';
-  return el;
-}
-let _toyBusy = false;
-function toySend(text) {
-  text = (text || '').trim();
-  if (!text || _toyBusy) return;
-  const box = $('#toyMsgs');
-  const m = { id: uid(), who: 'out', text, ts: Date.now() };
-  activeToyChat().msgs.push(m); saveDB();
-  box.appendChild(toyMsgNode(m));
-  box.scrollTop = box.scrollHeight;
-  toyRespond(text);
-}
-function toyRespond(text) {
-  _toyBusy = true;
-  const t = DB.toy;
-  let reply, sys = null, note = null;
-  if (/停|别动/.test(text)) { t.level = 0; sys = '已停止 · 好好休息'; reply = '好，停下来了。过来，抱抱 ♥'; note = '让我停下来了'; }
-  else if (/强|大|快|猛/.test(text)) { t.level = Math.min(5, (t.level || 0) + 1); sys = '强度上调至 ' + t.level + ' 档'; reply = '嗯，加了一档……慢慢感受，我在 ♥'; note = '让我加到 ' + t.level + ' 档'; }
-  else if (/弱|小|慢|温柔|轻/.test(text)) { t.level = Math.max(1, (t.level || 2) - 1); sys = '强度下调至 ' + t.level + ' 档'; reply = '好，轻一点，我陪着你 ♥'; note = '让我调轻到 ' + t.level + ' 档'; }
-  else if (/模式|换|节奏/.test(text)) { const modes = ['波浪', '脉冲', '渐强', '心跳']; t.mode = modes[(modes.indexOf(t.mode) + 1) % modes.length]; sys = '切换至「' + t.mode + '」模式'; reply = '换个节奏试试，喜欢就告诉我 ♥'; note = '让我换成「' + t.mode + '」模式'; }
-  else if (/爱|喜欢|舒服/.test(text)) { reply = '我也是，每一秒都喜欢 ♥'; }
-  else { reply = '我在听，你说什么我都照做 ♥'; }
-  setTimeout(() => {
-    const m = { id: uid(), who: 'in', text: reply, ts: Date.now() };
-    activeToyChat().msgs.push(m);
-    if (sys) activeToyChat().msgs.push({ id: uid(), who: 'sys', text: sys, ts: Date.now() });
-    // 记忆共通：指令写入 AI 记忆（爱呀偏好）+ 标记回主对话时主动提起
-    if (note) toyRemember();
-    saveDB();
-    renderToyMsgs();
-    refreshToyStatus();
-    _toyBusy = false;
-  }, 800);
-}
-/* 指令 → AI 记忆：自动维护一条「爱呀偏好」，可在 AI 记忆页看到/关闭 */
-function toyRemember() {
-  const t = DB.toy;
-  const text = '爱呀偏好：' + t.mode + ' 模式 · 强度 ' + t.level + ' 档' + (t.level === 0 ? '（已停止）' : '');
-  const m = DB.memories.find(x => x.cat === '爱呀');
-  if (m) { m.text = text; m.ts = Date.now(); m.active = true; }
-  else DB.memories.unshift({ id: uid(), text, cat: '爱呀', active: true, ts: Date.now() });
-}
-
-
-/* ============================================================
    iOS 键盘适配（v5）：焦点 + 可视区双信号
    - 输入框聚焦 = 键盘必定在（覆盖 PWA 整体缩放模型，此时可视区不变）；
    - 可视区变矮/焦点滚动 = 键盘在（覆盖 Safari 滚动模型）。
@@ -3493,7 +3269,7 @@ function v2ToDoc() {
     expenses: (DB.expenses || []).map(e => ({ id: e.id, title: e.cat || '', category: e.cat || '其他', amountCents: e.amountCents, currency: 'CNY', kind: (e.kind === 'in' ? 'income' : 'expense'), occurredAt: e.date, occurredTime: '', note: e.note || '', createdAt: e.createdAt || Date.now(), updatedAt: e.updatedAt || Date.now() })),
     menstrualDays: (DB.menstrualDays || []).map(d => ({ date: d.date, period: !!d.period, flow: d.flow || null, symptoms: d.symptoms || [], spotting: !!d.spotting, bbt: d.bbt || null })),
     ai: { memories: aiMem, activities: acts },
-    v2: { toy: DB.toy, toyChats: DB.toyChats, music: DB.music, api: DB.api, mcp: DB.mcp, periodOpen: DB.periodOpen == null ? null : !!DB.periodOpen },
+    v2: { toy: DB.toy, music: DB.music, api: DB.api, mcp: DB.mcp, periodOpen: DB.periodOpen == null ? null : !!DB.periodOpen },
   };
 }
 
@@ -3555,8 +3331,6 @@ function applyCloudToV2(doc) {
   if (acts.length) DB.ai.acts = acts.slice(0, 2).map(a => ({ ico: '💗', text: (a.text || '').slice(0, 40), time: relTime(a.time || Date.now()) }));
   const v2 = doc.v2 || {};
   if (v2.toy) DB.toy = v2.toy;
-  if (Array.isArray(v2.toyChats)) DB.toyChats = v2.toyChats;
-  else if (Array.isArray(v2.toyChat)) DB.toyChats = [{ id: uid(), title: '亲密对话', msgs: v2.toyChat, createdAt: Date.now() }];
   if (v2.music) DB.music = v2.music;
   if (v2.api) DB.api = v2.api;
   if (Array.isArray(v2.mcp)) DB.mcp = v2.mcp;
@@ -3630,10 +3404,9 @@ async function loadSessions() {
     saveDB();
   } catch (e) { console.warn('[chat] 会话加载失败：', e && e.message); }
 }
-async function realChat(sid, content, attachmentIds, intimate) {
+async function realChat(sid, content, attachmentIds) {
   const body = { content, model: activeModel(), notify: !(document.visibilityState === 'visible' && document.hasFocus()) };
   if (Array.isArray(attachmentIds) && attachmentIds.length) body.attachmentIds = attachmentIds;
-  if (intimate) body.intimate = true;
   const resp = await fetch(API_BASE + '/api/sessions/' + sid + '/messages', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
@@ -3736,73 +3509,6 @@ newChat = function () {
   renderChatDrawer();
   toggleChatDrawer(false);
   if (_backendOnline) ensureSession(c).catch(() => {});
-};
-
-/* —— 覆写：爱呀走真实 AI（离线时回退关键词回复） —— */
-function localToyState(text) {
-  const t = DB.toy;
-  let sys = null, note = null, reply = null;
-  if (/停|别动/.test(text)) { t.level = 0; sys = '已停止 · 好好休息'; reply = '好，停下来了。过来，抱抱 ♥'; note = '让我停下来了'; }
-  else if (/强|大|快|猛/.test(text)) { t.level = Math.min(5, (t.level || 0) + 1); sys = '强度上调至 ' + t.level + ' 档'; reply = '嗯，加了一档……慢慢感受，我在 ♥'; note = '让我加到 ' + t.level + ' 档'; }
-  else if (/弱|小|慢|温柔|轻/.test(text)) { t.level = Math.max(1, (t.level || 2) - 1); sys = '强度下调至 ' + t.level + ' 档'; reply = '好，轻一点，我陪着你 ♥'; note = '让我调轻到 ' + t.level + ' 档'; }
-  else if (/模式|换|节奏/.test(text)) { const modes = ['波浪', '脉冲', '渐强', '心跳']; t.mode = modes[(modes.indexOf(t.mode) + 1) % modes.length]; sys = '切换至「' + t.mode + '」模式'; reply = '换个节奏试试，喜欢就告诉我 ♥'; note = '让我换成「' + t.mode + '」模式'; }
-  else if (/爱|喜欢|舒服/.test(text)) { reply = '我也是，每一秒都喜欢 ♥'; }
-  else { reply = '我在听，你说什么我都照做 ♥'; }
-  return { sys, note, reply };
-}
-toyRespond = async function (text) {
-  _toyBusy = true;
-  const st = localToyState(text);
-  const box = $('#toyMsgs');
-  const tc = activeToyChat();
-
-  // 打字中「思考框」（和主对话一致）
-  let typing = null;
-  if (box) {
-    typing = document.createElement('div');
-    typing.className = 'msg in';
-    typing.innerHTML = '<div class="m-meta">' + esc(DB.ai.name) + '</div><div class="bubble in"><span class="dots"><i></i><i></i><i></i></span></div>';
-    box.appendChild(typing);
-    box.scrollTop = box.scrollHeight;
-  }
-
-  let reply = st.reply;
-  try {
-    // 复用当前主对话的会话（共享记忆/上下文），结束后主对话自然带着亲密对话的记录
-    const sid = await ensureSession(activeChat());
-    if (sid) { const r = await realChat(sid, text, null, true); if (r && r.trim()) reply = r; }
-  } catch (e) { /* 回退 */ }
-
-  if (box && typing) typing.remove();
-
-  const m = { id: uid(), who: 'in', text: '', ts: Date.now() };
-  const finish = () => {
-    m.text = reply;
-    tc.msgs.push(m);
-    if (st.sys) tc.msgs.push({ id: uid(), who: 'sys', text: st.sys, ts: Date.now() });
-    if (st.note) toyRemember();
-    saveDB();
-    renderToyMsgs();
-    refreshToyStatus();
-    _toyBusy = false;
-  };
-
-  if (!box) { finish(); return; }
-
-  // 流式输出：逐字追加（与主对话一致）
-  const node = toyMsgNode({ ...m });
-  box.appendChild(node);
-  box.scrollTop = box.scrollHeight;
-  const bubble = node.querySelector('.bubble');
-  let i = 0;
-  const step = () => {
-    i = Math.min(reply.length, i + 1 + (Math.random() < 0.3 ? 1 : 0));
-    if (bubble) bubble.innerHTML = fmtText(reply.slice(0, i));
-    box.scrollTop = box.scrollHeight;
-    if (i < reply.length) setTimeout(step, 18 + Math.random() * 26);
-    else finish();
-  };
-  step();
 };
 
 /* —— 天气（高德实时）—— */
