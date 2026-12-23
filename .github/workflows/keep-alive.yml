@@ -28,7 +28,9 @@ jobs:
         env:
           BACKEND_URL: ${{ secrets.BUNNY_BACKEND_URL || 'https://bunny-backend-bv89.onrender.com' }}
         run: |
+          # 注意：--max-time 是「整个操作（含所有重试）的总上限」，不是单次上限。
+          # 冷启动 30–60s（负载高时更久）+ 重试需要更多时间，120s 会连重试都没跑完就被掐死。
           curl -fsS \
-            --retry 5 --retry-delay 20 --retry-all-errors \
-            --connect-timeout 20 --max-time 120 \
+            --retry 8 --retry-delay 20 --retry-all-errors \
+            --connect-timeout 30 --max-time 300 \
             "${BACKEND_URL}/health"
