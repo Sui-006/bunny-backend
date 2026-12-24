@@ -2220,7 +2220,7 @@ function apiSheet(pid) {
   const p = PROVIDERS.find(x => x.id === pid);
   const cfg = DB.api[pid] || { key: '', model: p.models[0] };
   openSheet('<div class="sheet-title">' + p.name + ' API</div>'
-    + '<div class="field"><label>API Key（仅保存在本机）</label><input class="input" id="apiKey" type="password" placeholder="sk-..." value="' + esc(cfg.key) + '" autocomplete="off"></div>'
+    + '<div class="field"><label>API Key（保存到后端，本机留副本）</label><input class="input" id="apiKey" type="password" placeholder="sk-..." value="' + esc(cfg.key) + '" autocomplete="off"></div>'
     + '<div class="field"><label>模型</label><div class="pick-chips" id="apiModels">' + p.models.map(m => '<button class="pick-chip' + (m === cfg.model ? ' on' : '') + '" data-m="' + m + '">' + m + '</button>').join('') + '</div></div>'
     + '<div class="row" style="gap:8px"><button class="btn btn-soft grow" id="apiTest">测试连接</button><button class="btn btn-primary grow" id="apiSave">保存并使用</button></div>');
   let model = cfg.model;
@@ -2241,9 +2241,17 @@ function apiSheet(pid) {
     DB.api[pid] = { key, model };
     DB.api.active = pid;
     saveDB();
+    // 同步到后端 app_settings：后端发 AI 请求实际读的是这里（localStorage 只是本机副本）
+    const field = { anthropic: 'anthropic_api_key', openai: 'openai_api_key', deepseek: 'deepseek_api_key' }[pid];
+    if (field) {
+      apiJson('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: key }) })
+        .then(() => toast('已保存并同步后端 · 当前使用 ' + p.name))
+        .catch(() => toast('已保存本机（后端同步失败，稍后重试）'));
+    } else {
+      toast('已保存 · 当前使用 ' + p.name);
+    }
     closeSheet();
     renderApiCard();
-    toast('已保存 · 当前使用 ' + p.name);
   });
 }
 function renderMcpCard() {
