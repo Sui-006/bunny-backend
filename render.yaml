@@ -30,6 +30,13 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      # AI 中转（opapi.win，OpenAI 兼容协议）：注意变量名带 _API_，OPENAI_BASE_URL 不会被读取
+      - key: OPENAI_API_BASE_URL
+        value: https://cn2us02.opapi.win/v1
+      - key: ANTHROPIC_API_BASE_URL
+        value: https://cn2us02.opapi.win/v1
+      - key: ANTHROPIC_PROTOCOL
+        value: openai-compat
       - key: ALLOW_IMPLICIT_OWNER
         value: "true"
       - key: FRONTEND_URL
